@@ -1,0 +1,591 @@
+
+import { useState } from 'react'
+import {
+  CheckCircle2,
+  Clock3,
+  Plus,
+  Pencil,
+  Trash2,
+  CalendarDays,
+  ListTodo,
+  CircleAlert,
+  Search,
+  SlidersHorizontal,
+  ArrowUpDown,
+  X,
+  Check,
+} from 'lucide-react'
+
+import Sidebar from '../components/Sidebar'
+import DashboardHeader from '../components/DashboardHeader'
+import StatCard from '../components/StatCard'
+import CreateTaskDialog from '../components/CreateTaskDialog'
+
+function Dashboard() {
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [editingTask, setEditingTask] = useState(null)
+
+  const [user] = useState(() => {
+    return JSON.parse(localStorage.getItem('pulseworksUser') || 'null')
+  })
+
+  const [tasks, setTasks] = useState(() => {
+    return JSON.parse(localStorage.getItem('pulseworksTasks') || '[]')
+  })
+
+  // Search and filter states
+  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [priorityFilter, setPriorityFilter] = useState('All')
+  const [sortBy, setSortBy] = useState('newest')
+
+  const saveTasks = (updatedTasks) => {
+    setTasks(updatedTasks)
+    localStorage.setItem('pulseworksTasks', JSON.stringify(updatedTasks))
+  }
+
+  const handleCreateTask = (task) => {
+    let updatedTasks
+
+    if (editingTask) {
+      updatedTasks = tasks.map((item) =>
+        item.id === task.id ? task : item
+      )
+    } else {
+      updatedTasks = [...tasks, task]
+    }
+
+    saveTasks(updatedTasks)
+    setEditingTask(null)
+  }
+
+  const handleEditTask = (task) => {
+    setEditingTask(task)
+    setIsDialogOpen(true)
+  }
+
+  const handleDeleteTask = (taskId) => {
+    const confirmed = window.confirm(
+      'Are you sure you want to delete this task?'
+    )
+
+    if (confirmed) {
+      saveTasks(tasks.filter((task) => task.id !== taskId))
+    }
+  }
+
+  const handleStatusChange = (taskId, newStatus) => {
+    const updatedTasks = tasks.map((task) =>
+      task.id === taskId
+        ? { ...task, status: newStatus }
+        : task
+    )
+
+    saveTasks(updatedTasks)
+  }
+
+  const openCreateDialog = () => {
+    setEditingTask(null)
+    setIsDialogOpen(true)
+  }
+
+  // Statistics
+  const totalTasks = tasks.length
+  const completedTasks = tasks.filter(
+    (task) => task.status === 'Completed'
+  ).length
+
+  const pendingTasks = tasks.filter(
+    (task) => task.status === 'To Do'
+  ).length
+
+  const inProgressTasks = tasks.filter(
+    (task) => task.status === 'In Progress'
+  ).length
+
+  const stats = [
+    {
+      title: 'Total Tasks',
+      value: totalTasks,
+      change: 'Tasks in your workspace',
+      icon: ListTodo,
+    },
+    {
+      title: 'Completed Tasks',
+      value: completedTasks,
+      change: 'Successfully completed',
+      icon: CheckCircle2,
+    },
+    {
+      title: 'To Do',
+      value: pendingTasks,
+      change: 'Waiting to be started',
+      icon: Clock3,
+    },
+    {
+      title: 'In Progress',
+      value: inProgressTasks,
+      change: 'Currently being worked on',
+      icon: CircleAlert,
+    },
+  ]
+
+  const getPriorityStyle = (priority) => {
+    if (priority === 'High') return 'bg-red-500/10 text-red-400'
+    if (priority === 'Medium') return 'bg-yellow-500/10 text-yellow-400'
+    return 'bg-green-500/10 text-green-400'
+  }
+
+  const getStatusStyle = (status) => {
+    if (status === 'Completed') return 'bg-green-500/10 text-green-400'
+    if (status === 'In Progress') return 'bg-blue-500/10 text-blue-400'
+    return 'bg-[#E879A8]/10 text-[#E879A8]'
+  }
+
+  const formattedDate = (date) => {
+    if (!date) return 'No due date'
+
+    return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
+  }
+
+  // Search, filter and sort tasks
+  const filteredTasks = tasks
+    .filter((task) => {
+      const title = task.title || ''
+      const description = task.description || ''
+
+      const matchesSearch =
+        title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        description.toLowerCase().includes(searchTerm.toLowerCase())
+
+      const matchesStatus =
+        statusFilter === 'All' || task.status === statusFilter
+
+      const matchesPriority =
+        priorityFilter === 'All' || task.priority === priorityFilter
+
+      return matchesSearch && matchesStatus && matchesPriority
+    })
+    .sort((a, b) => {
+      if (sortBy === 'newest') {
+        return Number(b.id) - Number(a.id)
+      }
+
+      if (sortBy === 'oldest') {
+        return Number(a.id) - Number(b.id)
+      }
+
+      if (sortBy === 'dueDate') {
+        if (!a.dueDate) return 1
+        if (!b.dueDate) return -1
+        return new Date(a.dueDate) - new Date(b.dueDate)
+      }
+
+      if (sortBy === 'priority') {
+        const priorityOrder = {
+          High: 3,
+          Medium: 2,
+          Low: 1,
+        }
+
+        return (
+          (priorityOrder[b.priority] || 0) -
+          (priorityOrder[a.priority] || 0)
+        )
+      }
+
+      return 0
+    })
+
+  const clearFilters = () => {
+    setSearchTerm('')
+    setStatusFilter('All')
+    setPriorityFilter('All')
+    setSortBy('newest')
+  }
+
+  const hasActiveFilters =
+    searchTerm !== '' ||
+    statusFilter !== 'All' ||
+    priorityFilter !== 'All'
+
+  return (
+    <div className="min-h-screen bg-[#0B090C] text-white">
+
+      <Sidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+      />
+
+      <div className="min-h-screen lg:pl-64">
+
+        <DashboardHeader
+          onMenuClick={() => setIsSidebarOpen(true)}
+        />
+
+        <main className="px-5 py-8 lg:px-8">
+
+          {/* Welcome */}
+          <section className="mb-8 flex flex-wrap items-center justify-between gap-5">
+            <div>
+              <p className="mb-2 text-sm text-[#E879A8]">
+                WORKSPACE OVERVIEW
+              </p>
+
+              <h1 className="text-2xl font-bold sm:text-3xl">
+                Welcome back,{' '}
+                <span className="text-[#E879A8]">
+                  {user?.name || 'User'}!
+                </span>
+              </h1>
+
+              <p className="mt-2 text-sm text-gray-400">
+                Manage your work and keep your productivity moving.
+              </p>
+            </div>
+
+            <button
+              onClick={openCreateDialog}
+              className="flex items-center gap-2 rounded-lg bg-[#E879A8] px-5 py-3 text-sm font-semibold text-black transition hover:bg-[#F2A1C0]"
+            >
+              <Plus size={18} />
+              Create Task
+            </button>
+          </section>
+
+          {/* Statistics */}
+          <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {stats.map((stat) => (
+              <StatCard
+                key={stat.title}
+                title={stat.title}
+                value={stat.value}
+                change={stat.change}
+                icon={stat.icon}
+              />
+            ))}
+          </section>
+
+          {/* Task Management */}
+          <section className="mt-9">
+
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold">
+                  Your Tasks
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Search, organize and manage your daily work.
+                </p>
+              </div>
+
+              <span className="rounded-full border border-white/10 px-4 py-2 text-xs text-gray-400">
+                {totalTasks} Total Tasks
+              </span>
+            </div>
+
+            {/* Search and Filters */}
+            {tasks.length > 0 && (
+              <div className="mb-6 rounded-xl border border-white/10 bg-[#171319] p-4">
+
+                <div className="flex flex-col gap-4">
+
+                  {/* Search */}
+                  <div className="relative">
+                    <Search
+                      size={18}
+                      className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500"
+                    />
+
+                    <input
+                      type="text"
+                      placeholder="Search tasks by title or description..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="w-full rounded-lg border border-white/10 bg-[#0B090C] py-3 pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-[#E879A8]"
+                    />
+                  </div>
+
+                  {/* Filters */}
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+
+                    <div>
+                      <label className="mb-2 flex items-center gap-2 text-xs text-gray-400">
+                        <SlidersHorizontal size={14} />
+                        Filter by Status
+                      </label>
+
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="w-full rounded-lg border border-white/10 bg-[#0B090C] px-3 py-3 text-sm text-white outline-none focus:border-[#E879A8]"
+                      >
+                        <option value="All">All Statuses</option>
+                        <option value="To Do">To Do</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-xs text-gray-400">
+                        Filter by Priority
+                      </label>
+
+                      <select
+                        value={priorityFilter}
+                        onChange={(e) => setPriorityFilter(e.target.value)}
+                        className="w-full rounded-lg border border-white/10 bg-[#0B090C] px-3 py-3 text-sm text-white outline-none focus:border-[#E879A8]"
+                      >
+                        <option value="All">All Priorities</option>
+                        <option value="High">High</option>
+                        <option value="Medium">Medium</option>
+                        <option value="Low">Low</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-2 flex items-center gap-2 text-xs text-gray-400">
+                        <ArrowUpDown size={14} />
+                        Sort Tasks
+                      </label>
+
+                      <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                        className="w-full rounded-lg border border-white/10 bg-[#0B090C] px-3 py-3 text-sm text-white outline-none focus:border-[#E879A8]"
+                      >
+                        <option value="newest">Newest First</option>
+                        <option value="oldest">Oldest First</option>
+                        <option value="dueDate">Due Date</option>
+                        <option value="priority">Highest Priority</option>
+                      </select>
+                    </div>
+
+                  </div>
+
+                  {/* Filter Summary */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
+
+                    <p className="text-xs text-gray-500">
+                      Showing{' '}
+                      <span className="font-semibold text-white">
+                        {filteredTasks.length}
+                      </span>{' '}
+                      of {totalTasks} tasks
+                    </p>
+
+                    {hasActiveFilters && (
+                      <button
+                        onClick={clearFilters}
+                        className="flex items-center gap-2 text-xs text-[#E879A8] transition hover:text-[#F2A1C0]"
+                      >
+                        <X size={14} />
+                        Clear Filters
+                      </button>
+                    )}
+
+                  </div>
+
+                </div>
+              </div>
+            )}
+
+            {/* Task Cards */}
+            {tasks.length === 0 ? (
+              <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#171319] px-6 text-center">
+
+                <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E879A8]/10 text-[#E879A8]">
+                  <ListTodo size={30} />
+                </div>
+
+                <h3 className="text-xl font-semibold text-white">
+                  No tasks created yet
+                </h3>
+
+                <p className="mt-2 max-w-sm text-sm leading-6 text-gray-400">
+                  Your workspace is ready! Create your first task and start organizing your work.
+                </p>
+
+                <button
+                  onClick={openCreateDialog}
+                  className="mt-6 flex items-center gap-2 rounded-lg bg-[#E879A8] px-5 py-3 text-sm font-semibold text-black hover:bg-[#F2A1C0]"
+                >
+                  <Plus size={18} />
+                  Create Your First Task
+                </button>
+
+              </div>
+            ) : filteredTasks.length === 0 ? (
+              <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#171319] px-6 text-center">
+
+                <Search size={32} className="mb-4 text-gray-500" />
+
+                <h3 className="text-lg font-semibold">
+                  No matching tasks found
+                </h3>
+
+                <p className="mt-2 text-sm text-gray-500">
+                  Try changing your search or filters.
+                </p>
+
+                <button
+                  onClick={clearFilters}
+                  className="mt-5 flex items-center gap-2 text-sm text-[#E879A8] hover:text-[#F2A1C0]"
+                >
+                  <X size={15} />
+                  Clear Filters
+                </button>
+
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+
+                {filteredTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className="group rounded-xl border border-white/10 bg-[#171319] p-5 transition hover:border-[#E879A8]/40"
+                  >
+
+                    <div className="mb-5 flex items-start justify-between gap-3">
+
+                      <div className="flex flex-wrap gap-2">
+                        <span className={`rounded-full px-3 py-1 text-xs ${getStatusStyle(task.status)}`}>
+                          {task.status}
+                        </span>
+
+                        <span className={`rounded-full px-3 py-1 text-xs ${getPriorityStyle(task.priority)}`}>
+                          {task.priority || 'Low'} Priority
+                        </span>
+                      </div>
+
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => handleEditTask(task)}
+                          className="rounded-md p-2 text-gray-400 hover:bg-white/10 hover:text-[#E879A8]"
+                          aria-label="Edit task"
+                        >
+                          <Pencil size={16} />
+                        </button>
+
+                        <button
+                          onClick={() => handleDeleteTask(task.id)}
+                          className="rounded-md p-2 text-gray-400 hover:bg-red-500/10 hover:text-red-400"
+                          aria-label="Delete task"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+
+                    </div>
+
+                    <h3 className="text-lg font-semibold text-white">
+                      {task.title || 'Untitled Task'}
+                    </h3>
+
+                    <p className="mt-2 min-h-10 text-sm leading-6 text-gray-400">
+                      {task.description || 'No description added.'}
+                    </p>
+
+                    {/* Due Date */}
+                    <div className="mt-5 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-gray-500">
+                      <CalendarDays size={15} />
+                      Due: {formattedDate(task.dueDate)}
+                    </div>
+
+                    {/* Quick Status Update */}
+                    <div className="mt-4">
+                      <label className="mb-2 block text-xs text-gray-500">
+                        Update Task Status
+                      </label>
+
+                      <select
+                        value={task.status || 'To Do'}
+                        onChange={(e) =>
+                          handleStatusChange(task.id, e.target.value)
+                        }
+                        className="w-full rounded-lg border border-white/10 bg-[#0B090C] px-3 py-2.5 text-xs text-white outline-none transition focus:border-[#E879A8]"
+                      >
+                        <option value="To Do">To Do</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                      </select>
+                    </div>
+
+                    {task.status === 'Completed' && (
+                      <div className="mt-3 flex items-center gap-2 text-xs text-green-400">
+                        <Check size={14} />
+                        Task completed successfully
+                      </div>
+                    )}
+
+                  </div>
+                ))}
+
+              </div>
+            )}
+
+          </section>
+
+          {/* Productivity Summary */}
+          <section className="mt-8 rounded-xl border border-white/10 bg-[#171319] p-6">
+
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-semibold">
+                  Task Completion
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-500">
+                  Your current workspace progress.
+                </p>
+              </div>
+
+              <span className="text-xl font-bold text-[#E879A8]">
+                {totalTasks
+                  ? Math.round((completedTasks / totalTasks) * 100)
+                  : 0}%
+              </span>
+            </div>
+
+            <div className="h-3 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-[#E879A8] transition-all duration-500"
+                style={{
+                  width: `${totalTasks
+                    ? (completedTasks / totalTasks) * 100
+                    : 0}%`,
+                }}
+              />
+            </div>
+
+            <p className="mt-3 text-xs text-gray-500">
+              {completedTasks} out of {totalTasks} tasks completed.
+            </p>
+
+          </section>
+
+        </main>
+      </div>
+
+      <CreateTaskDialog
+        open={isDialogOpen}
+        onClose={() => {
+          setIsDialogOpen(false)
+          setEditingTask(null)
+        }}
+        onCreate={handleCreateTask}
+        editingTask={editingTask}
+      />
+
+    </div>
+  )
+}
+
+export default Dashboard
