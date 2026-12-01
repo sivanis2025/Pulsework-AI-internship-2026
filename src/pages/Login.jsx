@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
+import axios from 'axios'
 import {
   Eye,
   EyeOff,
@@ -19,6 +20,7 @@ const loginSchema = z.object({
 
 function Login() {
   const [showPassword, setShowPassword] = useState(false)
+  const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
 
@@ -30,26 +32,43 @@ function Login() {
     resolver: zodResolver(loginSchema),
   })
 
-  const onSubmit = (data) => {
-    const savedUser = JSON.parse(
-      localStorage.getItem('pulseworksUser') || 'null'
-    )
+  // Login using backend API
+  const onSubmit = async (data) => {
+    try {
+      setLoading(true)
 
-    if (!savedUser || savedUser.email !== data.email) {
-      alert('Account not found. Please register first.')
-      return
+      const response = await axios.post(
+        'http://localhost:5000/api/auth/login',
+        {
+          email: data.email.trim().toLowerCase(),
+          password: data.password,
+        }
+      )
+
+      // Store authentication details
+      localStorage.setItem('pulseworksToken', response.data.token)
+
+      localStorage.setItem(
+        'pulseworksUser',
+        JSON.stringify(response.data.user)
+      )
+
+      localStorage.setItem('pulseworksLoggedIn', 'true')
+
+      alert('Login successful!')
+
+      navigate('/dashboard')
+
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        'Unable to connect to server. Please try again.'
+
+      alert(message)
+
+    } finally {
+      setLoading(false)
     }
-
-    if (savedUser.password !== data.password) {
-      alert('Incorrect password. Please try again.')
-      return
-    }
-
-    localStorage.setItem('pulseworksLoggedIn', 'true')
-
-    alert('Login successful!')
-
-    navigate('/dashboard')
   }
 
   return (
@@ -65,15 +84,19 @@ function Login() {
         <div className="rounded-2xl border border-white/10 bg-[#171319] p-8 shadow-2xl sm:p-10">
 
           <div className="mb-8 text-center">
+
             <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E879A8]/10 text-[#E879A8]">
               <LockKeyhole size={27} />
             </div>
 
-            <h1 className="text-3xl font-bold text-white">Welcome Back</h1>
+            <h1 className="text-3xl font-bold text-white">
+              Welcome Back
+            </h1>
 
             <p className="mt-2 text-sm text-gray-400">
               Sign in to continue to your workspace.
             </p>
+
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -95,7 +118,9 @@ function Login() {
               </div>
 
               {errors.email && (
-                <p className="mt-1 text-sm text-red-400">{errors.email.message}</p>
+                <p className="mt-1 text-sm text-red-400">
+                  {errors.email.message}
+                </p>
               )}
             </div>
 
@@ -124,7 +149,9 @@ function Login() {
               </div>
 
               {errors.password && (
-                <p className="mt-1 text-sm text-red-400">{errors.password.message}</p>
+                <p className="mt-1 text-sm text-red-400">
+                  {errors.password.message}
+                </p>
               )}
             </div>
 
@@ -136,9 +163,10 @@ function Login() {
 
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E879A8] py-3 font-semibold text-black transition hover:bg-[#F2A1C0]"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E879A8] py-3 font-semibold text-black transition hover:bg-[#F2A1C0] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Sign In <ArrowRight size={18} />
+              {loading ? 'Signing In...' : <>Sign In <ArrowRight size={18} /></>}
             </button>
 
           </form>

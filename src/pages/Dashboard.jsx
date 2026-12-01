@@ -30,8 +30,15 @@ function Dashboard() {
     return JSON.parse(localStorage.getItem('pulseworksUser') || 'null')
   })
 
+  // Create a separate storage key for each user
+  const userStorageId = user?._id || user?.id || user?.email
+
+  const tasksStorageKey = userStorageId
+    ? `pulseworksTasks_${userStorageId}`
+    : 'pulseworksTasks_guest'
+
   const [tasks, setTasks] = useState(() => {
-    return JSON.parse(localStorage.getItem('pulseworksTasks') || '[]')
+    return JSON.parse(localStorage.getItem(tasksStorageKey) || '[]')
   })
 
   // Search and filter states
@@ -42,7 +49,11 @@ function Dashboard() {
 
   const saveTasks = (updatedTasks) => {
     setTasks(updatedTasks)
-    localStorage.setItem('pulseworksTasks', JSON.stringify(updatedTasks))
+
+    localStorage.setItem(
+      tasksStorageKey,
+      JSON.stringify(updatedTasks)
+    )
   }
 
   const handleCreateTask = (task) => {
@@ -92,6 +103,7 @@ function Dashboard() {
 
   // Statistics
   const totalTasks = tasks.length
+
   const completedTasks = tasks.filter(
     (task) => task.status === 'Completed'
   ).length

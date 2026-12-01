@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
+import axios from 'axios'
 import {
   UserRound,
   Mail,
@@ -26,6 +27,7 @@ const registerSchema = z.object({
 function Register() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
 
@@ -37,19 +39,38 @@ function Register() {
     resolver: zodResolver(registerSchema),
   })
 
-  const onSubmit = (data) => {
-    const userDetails = {
-      name: data.name,
-      email: data.email,
-      password: data.password,
+  // Register user using backend API
+  const onSubmit = async (data) => {
+    try {
+      setLoading(true)
+
+      const userDetails = {
+        name: data.name.trim(),
+        email: data.email.trim().toLowerCase(),
+        password: data.password,
+      }
+
+      const response = await axios.post(
+        'http://localhost:5000/api/auth/register',
+        userDetails
+      )
+
+      alert(response.data.message || 'Registration successful!')
+
+      // Registration does not automatically log in the user.
+      // Redirect to login page.
+      navigate('/login')
+
+    } catch (error) {
+      const message =
+        error.response?.data?.message ||
+        'Unable to connect to server. Please try again.'
+
+      alert(message)
+
+    } finally {
+      setLoading(false)
     }
-
-    localStorage.setItem('pulseworksUser', JSON.stringify(userDetails))
-    localStorage.setItem('pulseworksLoggedIn', 'true')
-
-    alert('Registration successful!')
-
-    navigate('/dashboard')
   }
 
   return (
@@ -176,9 +197,10 @@ function Register() {
 
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E879A8] py-3 font-semibold text-black transition hover:bg-[#F2A1C0]"
+              disabled={loading}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#E879A8] py-3 font-semibold text-black transition hover:bg-[#F2A1C0] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Create Account <ArrowRight size={18} />
+              {loading ? 'Creating Account...' : <>Create Account <ArrowRight size={18} /></>}
             </button>
 
           </form>
