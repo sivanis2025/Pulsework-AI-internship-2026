@@ -15,38 +15,24 @@ import {
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
-const initialNotifications = [
-  {
-    id: 1,
-    title: 'Welcome to PulseWorks AI',
-    message: 'Your workspace is ready. Start organizing your projects and tasks.',
-    type: 'info',
-    time: 'Just now',
-    read: false,
-  },
-  {
-    id: 2,
-    title: 'Task Management',
-    message: 'You can now manage your tasks from the My Tasks section.',
-    type: 'task',
-    time: 'Today',
-    read: false,
-  },
-  {
-    id: 3,
-    title: 'Workspace Security',
-    message: 'Remember to keep your workspace information secure.',
-    type: 'security',
-    time: 'Today',
-    read: true,
-  },
-]
-
 function Notifications() {
+  const currentUser = JSON.parse(
+    localStorage.getItem('pulseworksUser') || '{}'
+  )
+
+  const userStorageId =
+    currentUser._id || currentUser.id || currentUser.email || 'guest'
+
+  const notificationsStorageKey =
+    `pulseworksNotifications_${userStorageId}`
+
   const [notifications, setNotifications] = useState(() => {
-    return JSON.parse(
-      localStorage.getItem('pulseworksNotifications') || 'null'
-    ) || initialNotifications
+    try {
+      const saved = localStorage.getItem(notificationsStorageKey)
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
   })
 
   const [filter, setFilter] = useState('All')
@@ -54,13 +40,16 @@ function Notifications() {
 
   const saveNotifications = (updated) => {
     setNotifications(updated)
+
     localStorage.setItem(
-      'pulseworksNotifications',
+      notificationsStorageKey,
       JSON.stringify(updated)
     )
   }
 
-  const unreadCount = notifications.filter((item) => !item.read).length
+  const unreadCount = notifications.filter(
+    (item) => !item.read
+  ).length
 
   const markAsRead = (id) => {
     saveNotifications(
@@ -72,7 +61,10 @@ function Notifications() {
 
   const markAllAsRead = () => {
     saveNotifications(
-      notifications.map((item) => ({ ...item, read: true }))
+      notifications.map((item) => ({
+        ...item,
+        read: true,
+      }))
     )
   }
 
@@ -111,7 +103,6 @@ function Notifications() {
         <DashboardHeader />
 
         <div className="p-5 md:p-8 space-y-8">
-
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-sm text-[#E879A8] mb-2">
@@ -136,7 +127,9 @@ function Notifications() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
               <Bell className="text-[#E879A8]" size={22} />
-              <p className="text-sm text-gray-400 mt-4">Total Notifications</p>
+              <p className="text-sm text-gray-400 mt-4">
+                Total Notifications
+              </p>
               <h2 className="text-3xl font-bold mt-1">
                 {notifications.length}
               </h2>
@@ -145,7 +138,9 @@ function Notifications() {
             <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
               <BellRing className="text-[#E879A8]" size={22} />
               <p className="text-sm text-gray-400 mt-4">Unread</p>
-              <h2 className="text-3xl font-bold mt-1">{unreadCount}</h2>
+              <h2 className="text-3xl font-bold mt-1">
+                {unreadCount}
+              </h2>
             </div>
 
             <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
@@ -158,10 +153,11 @@ function Notifications() {
           </div>
 
           <div className="bg-[#171319] border border-white/10 rounded-2xl p-5 space-y-5">
-
             <div className="flex flex-col md:flex-row justify-between gap-4">
               <div>
-                <h2 className="text-xl font-semibold">All Notifications</h2>
+                <h2 className="text-xl font-semibold">
+                  All Notifications
+                </h2>
                 <p className="text-sm text-gray-500 mt-1">
                   You have {unreadCount} unread notifications.
                 </p>
@@ -199,8 +195,13 @@ function Notifications() {
 
             {filteredNotifications.length === 0 ? (
               <div className="text-center py-14">
-                <Bell className="mx-auto text-gray-600 mb-4" size={40} />
-                <h3 className="font-semibold">No notifications found</h3>
+                <Bell
+                  className="mx-auto text-gray-600 mb-4"
+                  size={40}
+                />
+                <h3 className="font-semibold">
+                  No notifications yet
+                </h3>
                 <p className="text-sm text-gray-500 mt-2">
                   You're all caught up!
                 </p>
@@ -220,12 +221,17 @@ function Notifications() {
                       }`}
                     >
                       <div className="w-11 h-11 shrink-0 rounded-xl bg-[#E879A8]/10 flex items-center justify-center">
-                        <Icon className="text-[#E879A8]" size={21} />
+                        <Icon
+                          className="text-[#E879A8]"
+                          size={21}
+                        />
                       </div>
 
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-semibold">{item.title}</h3>
+                          <h3 className="font-semibold">
+                            {item.title}
+                          </h3>
                           {!item.read && (
                             <span className="w-2 h-2 rounded-full bg-[#E879A8]" />
                           )}

@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import {
   Plus,
@@ -15,20 +16,40 @@ import {
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
+function readStorageArray(key) {
+  try {
+    const savedData = JSON.parse(localStorage.getItem(key) || '[]')
+    return Array.isArray(savedData) ? savedData : []
+  } catch {
+    return []
+  }
+}
+
 function Projects() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
 
   const [user] = useState(() => {
-    return JSON.parse(localStorage.getItem('pulseworksUser') || 'null')
+    try {
+      return JSON.parse(localStorage.getItem('pulseworksUser') || 'null')
+    } catch {
+      return null
+    }
   })
 
-  const [projects, setProjects] = useState(() => {
-    return JSON.parse(localStorage.getItem('pulseworksProjects') || '[]')
-  })
+  // Give every logged-in user separate project and task storage.
+  const userStorageId =
+    user?._id || user?.id || user?.email || 'guest'
 
-  const [tasks] = useState(() => {
-    return JSON.parse(localStorage.getItem('pulseworksTasks') || '[]')
-  })
+  const projectsStorageKey = `pulseworksProjects_${userStorageId}`
+  const tasksStorageKey = `pulseworksTasks_${userStorageId}`
+
+  const [projects, setProjects] = useState(() =>
+    readStorageArray(projectsStorageKey)
+  )
+
+  const [tasks] = useState(() =>
+    readStorageArray(tasksStorageKey)
+  )
 
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingProject, setEditingProject] = useState(null)
@@ -46,8 +67,9 @@ function Projects() {
 
   const saveProjects = (updatedProjects) => {
     setProjects(updatedProjects)
+
     localStorage.setItem(
-      'pulseworksProjects',
+      projectsStorageKey,
       JSON.stringify(updatedProjects)
     )
   }
@@ -60,12 +82,14 @@ function Projects() {
 
   const openEditForm = (project) => {
     setEditingProject(project)
+
     setFormData({
       name: project.name || '',
       description: project.description || '',
       deadline: project.deadline || '',
       status: project.status || 'Planning',
     })
+
     setIsFormOpen(true)
   }
 
@@ -128,7 +152,7 @@ function Projects() {
 
   const getProjectTasks = (projectId) => {
     return tasks.filter(
-      (task) => 
+      (task) =>
         task.projectId !== '' &&
         task.projectId !== null &&
         task.projectId !== undefined &&
@@ -209,7 +233,6 @@ function Projects() {
         />
 
         <main className="px-5 py-8 lg:px-8">
-
           {/* Page Heading */}
           <section className="mb-8 flex flex-wrap items-center justify-between gap-5">
             <div>
@@ -237,14 +260,15 @@ function Projects() {
 
           {/* Project Statistics */}
           <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
             <div className="rounded-xl border border-white/10 bg-[#171319] p-5">
               <div className="flex items-center justify-between">
                 <p className="text-sm text-gray-400">Total Projects</p>
                 <FolderKanban className="text-[#E879A8]" size={20} />
               </div>
               <h2 className="mt-4 text-3xl font-bold">{projects.length}</h2>
-              <p className="mt-1 text-xs text-gray-500">Projects in workspace</p>
+              <p className="mt-1 text-xs text-gray-500">
+                Projects in workspace
+              </p>
             </div>
 
             <div className="rounded-xl border border-white/10 bg-[#171319] p-5">
@@ -253,7 +277,9 @@ function Projects() {
                 <Target className="text-green-400" size={20} />
               </div>
               <h2 className="mt-4 text-3xl font-bold">{activeProjects}</h2>
-              <p className="mt-1 text-xs text-gray-500">Currently ongoing</p>
+              <p className="mt-1 text-xs text-gray-500">
+                Currently ongoing
+              </p>
             </div>
 
             <div className="rounded-xl border border-white/10 bg-[#171319] p-5">
@@ -262,7 +288,9 @@ function Projects() {
                 <Clock3 className="text-yellow-400" size={20} />
               </div>
               <h2 className="mt-4 text-3xl font-bold">{planningProjects}</h2>
-              <p className="mt-1 text-xs text-gray-500">Waiting to begin</p>
+              <p className="mt-1 text-xs text-gray-500">
+                Waiting to begin
+              </p>
             </div>
 
             <div className="rounded-xl border border-white/10 bg-[#171319] p-5">
@@ -271,15 +299,15 @@ function Projects() {
                 <Check className="text-blue-400" size={20} />
               </div>
               <h2 className="mt-4 text-3xl font-bold">{completedProjects}</h2>
-              <p className="mt-1 text-xs text-gray-500">Successfully finished</p>
+              <p className="mt-1 text-xs text-gray-500">
+                Successfully finished
+              </p>
             </div>
-
           </section>
 
           {/* Search and Filters */}
           <section className="mb-6 rounded-xl border border-white/10 bg-[#171319] p-4">
             <div className="grid gap-4 sm:grid-cols-2">
-
               <div className="relative">
                 <Search
                   size={18}
@@ -305,7 +333,6 @@ function Projects() {
                 <option value="Active">Active</option>
                 <option value="Completed">Completed</option>
               </select>
-
             </div>
           </section>
 
@@ -322,7 +349,6 @@ function Projects() {
 
             {projects.length === 0 ? (
               <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#171319] px-6 text-center">
-
                 <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E879A8]/10 text-[#E879A8]">
                   <FolderKanban size={30} />
                 </div>
@@ -342,7 +368,6 @@ function Projects() {
                   <Plus size={18} />
                   Create Your First Project
                 </button>
-
               </div>
             ) : filteredProjects.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/15 bg-[#171319] px-6 py-16 text-center">
@@ -363,7 +388,6 @@ function Projects() {
               </div>
             ) : (
               <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-
                 {filteredProjects.map((project) => {
                   const projectTasks = getProjectTasks(project.id)
                   const progress = getProjectProgress(project.id)
@@ -373,7 +397,6 @@ function Projects() {
                       key={project.id}
                       className="rounded-xl border border-white/10 bg-[#171319] p-5 transition hover:border-[#E879A8]/40"
                     >
-
                       <div className="mb-5 flex items-start justify-between gap-3">
                         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#E879A8]/10 text-[#E879A8]">
                           <FolderKanban size={22} />
@@ -399,7 +422,9 @@ function Projects() {
                       </div>
 
                       <div className="mb-3">
-                        <span className={`rounded-full px-3 py-1 text-xs ${getStatusStyle(project.status)}`}>
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs ${getStatusStyle(project.status)}`}
+                        >
                           {project.status}
                         </span>
                       </div>
@@ -418,14 +443,14 @@ function Projects() {
                           {formatDate(project.deadline)}
                         </span>
 
-                        <span>
-                          {projectTasks.length} Tasks
-                        </span>
+                        <span>{projectTasks.length} Tasks</span>
                       </div>
 
                       <div className="mt-5">
                         <div className="mb-2 flex items-center justify-between text-xs">
-                          <span className="text-gray-400">Project Progress</span>
+                          <span className="text-gray-400">
+                            Project Progress
+                          </span>
                           <span className="font-semibold text-[#E879A8]">
                             {progress}%
                           </span>
@@ -444,24 +469,19 @@ function Projects() {
                           </p>
                         )}
                       </div>
-
                     </article>
                   )
                 })}
-
               </div>
             )}
           </section>
-
         </main>
       </div>
 
       {/* Create / Edit Project Dialog */}
       {isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm">
-
           <div className="my-auto w-full max-w-lg rounded-2xl border border-white/10 bg-[#171319] p-6 shadow-2xl">
-
             <div className="mb-6 flex items-start justify-between">
               <div>
                 <h2 className="text-xl font-semibold">
@@ -483,7 +503,6 @@ function Projects() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
-
               <div>
                 <label className="mb-2 block text-sm text-gray-300">
                   Project Name *
@@ -564,12 +583,10 @@ function Projects() {
                   {editingProject ? 'Save Changes' : 'Create Project'}
                 </button>
               </div>
-
             </form>
           </div>
         </div>
       )}
-
     </div>
   )
 }

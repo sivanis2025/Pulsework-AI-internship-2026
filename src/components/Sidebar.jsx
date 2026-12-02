@@ -5,11 +5,10 @@ import {
   FolderKanban,
   CheckSquare,
   Users,
-  FileText,
   Bell,
   Settings,
   LogOut,
-  X
+  X,
 } from 'lucide-react'
 
 const menuItems = [
@@ -17,7 +16,6 @@ const menuItems = [
   { name: 'Projects', path: '/dashboard/projects', icon: FolderKanban },
   { name: 'My Tasks', path: '/dashboard/tasks', icon: CheckSquare },
   { name: 'Team', path: '/dashboard/team', icon: Users },
-  { name: 'Documents', path: '/dashboard/documents', icon: FileText },
   { name: 'Notifications', path: '/dashboard/notifications', icon: Bell },
 ]
 
@@ -31,15 +29,20 @@ function Sidebar({ isOpen, onClose }) {
         />
       )}
 
-      <aside className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col border-r border-white/10 bg-[#171319] transition-transform duration-300 lg:translate-x-0 ${
-        isOpen ? 'translate-x-0' : '-translate-x-full'
-      }`}>
+      <aside
+        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col border-r border-white/10 bg-[#171319] transition-transform duration-300 lg:translate-x-0 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-6">
           <h1 className="text-2xl font-bold text-white">
             Pulse<span className="text-[#E879A8]">Works</span>
           </h1>
 
-          <button onClick={onClose} className="text-gray-400 lg:hidden">
+          <button
+            onClick={onClose}
+            className="text-gray-400 lg:hidden"
+          >
             <X size={22} />
           </button>
         </div>

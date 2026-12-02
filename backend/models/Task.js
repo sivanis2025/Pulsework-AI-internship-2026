@@ -1,6 +1,36 @@
 
 const mongoose = require('mongoose')
 
+const documentSchema = new mongoose.Schema(
+  {
+    originalName: {
+      type: String,
+      default: '',
+    },
+    cloudinaryUrl: {
+      type: String,
+      default: '',
+    },
+    publicId: {
+      type: String,
+      default: '',
+    },
+    mimetype: {
+      type: String,
+      default: '',
+    },
+    size: {
+      type: Number,
+      default: 0,
+    },
+    resourceType: {
+      type: String,
+      default: 'raw',
+    },
+  },
+  { _id: false }
+)
+
 const taskSchema = new mongoose.Schema(
   {
     title: {
@@ -31,7 +61,7 @@ const taskSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      default: 'Pending',
+      default: 'To Do',
     },
 
     dueDate: {
@@ -39,7 +69,11 @@ const taskSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Connects this task to its owner
+    document: {
+      type: documentSchema,
+      default: null,
+    },
+
     owner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

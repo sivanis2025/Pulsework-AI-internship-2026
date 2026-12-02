@@ -19,12 +19,25 @@ function Team() {
     localStorage.getItem('pulseworksUser') || '{}'
   )
 
-  const [members, setMembers] = useState(() => {
-    const saved = JSON.parse(localStorage.getItem('pulseworksTeam') || 'null')
+  const userStorageId =
+    currentUser._id || currentUser.id || currentUser.email || 'guest'
 
-    return saved || [
+  const teamStorageKey = `pulseworksTeam_${userStorageId}`
+
+  const [members, setMembers] = useState(() => {
+    const saved = localStorage.getItem(teamStorageKey)
+
+    if (saved !== null) {
+      try {
+        return JSON.parse(saved)
+      } catch {
+        return []
+      }
+    }
+
+    return [
       {
-        id: 1,
+        id: `admin-${userStorageId}`,
         name: currentUser.name || 'Workspace Admin',
         email: currentUser.email || 'admin@pulseworks.com',
         role: 'Admin',
@@ -42,14 +55,17 @@ function Team() {
 
   const saveMembers = (updatedMembers) => {
     setMembers(updatedMembers)
-    localStorage.setItem('pulseworksTeam', JSON.stringify(updatedMembers))
+    localStorage.setItem(
+      teamStorageKey,
+      JSON.stringify(updatedMembers)
+    )
   }
 
   const addMember = (e) => {
     e.preventDefault()
 
     const newMember = {
-      id: Date.now(),
+      id: `${Date.now()}`,
       ...formData,
     }
 
@@ -78,7 +94,9 @@ function Team() {
       .includes(search.toLowerCase())
   )
 
-  const admins = members.filter((member) => member.role === 'Admin').length
+  const admins = members.filter(
+    (member) => member.role === 'Admin'
+  ).length
 
   return (
     <div className="min-h-screen bg-[#0B090C] text-white">
@@ -88,7 +106,6 @@ function Team() {
         <DashboardHeader />
 
         <div className="p-5 md:p-8 space-y-8">
-
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-sm text-[#E879A8] mb-2">
@@ -179,13 +196,15 @@ function Team() {
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-4">
-                      <span className={`text-xs px-3 py-2 rounded-full flex items-center gap-2 ${
-                        member.role === 'Admin'
-                          ? 'bg-[#E879A8]/10 text-[#E879A8]'
-                          : member.role === 'Manager'
-                          ? 'bg-blue-500/10 text-blue-400'
-                          : 'bg-white/10 text-gray-300'
-                      }`}>
+                      <span
+                        className={`text-xs px-3 py-2 rounded-full flex items-center gap-2 ${
+                          member.role === 'Admin'
+                            ? 'bg-[#E879A8]/10 text-[#E879A8]'
+                            : member.role === 'Manager'
+                              ? 'bg-blue-500/10 text-blue-400'
+                              : 'bg-white/10 text-gray-300'
+                        }`}
+                      >
                         {member.role === 'Admin' && <Crown size={13} />}
                         {member.role}
                       </span>
@@ -237,7 +256,9 @@ function Team() {
               </div>
 
               <div>
-                <label className="text-sm text-gray-300">Email Address</label>
+                <label className="text-sm text-gray-300">
+                  Email Address
+                </label>
                 <input
                   required
                   type="email"

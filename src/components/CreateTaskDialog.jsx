@@ -7,6 +7,9 @@ import {
   CalendarDays,
   Flag,
   AlignLeft,
+  Upload,
+  FileText,
+  Image,
 } from 'lucide-react'
 
 function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
@@ -21,11 +24,21 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
 
   const [formData, setFormData] = useState(emptyForm)
   const [projects, setProjects] = useState([])
+  const [documentFile, setDocumentFile] = useState(null)
 
   useEffect(() => {
     if (open) {
+      const currentUser = JSON.parse(
+        localStorage.getItem('pulseworksUser') || '{}'
+      )
+
+      const userStorageId =
+        currentUser.id || currentUser._id || currentUser.email
+
       const savedProjects = JSON.parse(
-        localStorage.getItem('pulseworksProjects') || '[]'
+        localStorage.getItem(`pulseworksProjects_${userStorageId}`) ||
+        localStorage.getItem('pulseworksProjects') ||
+        '[]'
       )
 
       setProjects(savedProjects)
@@ -35,7 +48,9 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
           title: editingTask.title || '',
           description: editingTask.description || '',
           priority: editingTask.priority || 'Medium',
-          dueDate: editingTask.dueDate || '',
+          dueDate: editingTask.dueDate
+            ? String(editingTask.dueDate).slice(0, 10)
+            : '',
           status: editingTask.status || 'To Do',
           projectId: editingTask.projectId
             ? String(editingTask.projectId)
@@ -44,6 +59,8 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
       } else {
         setFormData(emptyForm)
       }
+
+      setDocumentFile(null)
     }
   }, [open, editingTask])
 
@@ -54,6 +71,41 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
       ...previous,
       [name]: value,
     }))
+  }
+
+  const handleDocumentChange = (e) => {
+    const file = e.target.files?.[0]
+
+    if (!file) return
+
+    const allowedExtensions = [
+      '.pdf',
+      '.doc',
+      '.docx',
+      '.txt',
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.webp',
+    ]
+
+    const extension = file.name
+      .slice(file.name.lastIndexOf('.'))
+      .toLowerCase()
+
+    if (!allowedExtensions.includes(extension)) {
+      alert('Only PDF, DOC, DOCX, TXT, JPG, JPEG, PNG, and WEBP files are allowed.')
+      e.target.value = ''
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert('File size must be less than 5 MB.')
+      e.target.value = ''
+      return
+    }
+
+    setDocumentFile(file)
   }
 
   const handleSubmit = (e) => {
@@ -73,18 +125,21 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
       ...formData,
       projectId: selectedProject ? selectedProject.id : '',
       projectName: selectedProject ? selectedProject.name : '',
+      documentFile,
     }
 
     onCreate(task)
     onClose()
     setFormData(emptyForm)
+    setDocumentFile(null)
   }
 
   if (!open) return null
 
+  const isImage = documentFile?.type.startsWith('image/')
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm">
-
       <div className="my-auto w-full max-w-lg rounded-2xl border border-white/10 bg-[#171319] p-6 shadow-2xl">
 
         {/* Header */}
@@ -176,7 +231,6 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
 
           {/* Priority and Status */}
           <div className="grid gap-4 sm:grid-cols-2">
-
             <div>
               <label className="mb-2 flex items-center gap-2 text-sm text-gray-300">
                 <Flag size={15} />
@@ -211,7 +265,6 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
                 <option value="Completed">Completed</option>
               </select>
             </div>
-
           </div>
 
           {/* Due Date */}
@@ -231,9 +284,67 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
             />
           </div>
 
+          {/* Optional Attachment Upload */}
+          <div>
+            <label className="mb-2 flex items-center gap-2 text-sm text-gray-300">
+              <Upload size={16} />
+              Attach File
+              <span className="text-xs text-gray-500">(Optional)</span>
+            </label>
+
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-white/20 bg-[#0B090C] px-4 py-5 text-center transition hover:border-[#E879A8]">
+              <Upload size={22} className="mb-2 text-[#E879A8]" />
+
+              <span className="text-sm text-gray-300">
+                Click to upload an image or document
+              </span>
+
+              <span className="mt-1 text-xs text-gray-500">
+                JPG, JPEG, PNG, WEBP, PDF, DOC, DOCX, TXT · Maximum 5 MB
+              </span>
+
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.txt"
+                onChange={handleDocumentChange}
+                className="hidden"
+              />
+            </label>
+
+            {documentFile && (
+              <div className="mt-3 flex items-center justify-between rounded-lg border border-white/10 bg-[#0B090C] px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  {isImage ? (
+                    <Image size={17} className="shrink-0 text-[#E879A8]" />
+                  ) : (
+                    <FileText size={17} className="shrink-0 text-[#E879A8]" />
+                  )}
+
+                  <span className="truncate text-sm text-gray-300">
+                    {documentFile.name}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDocumentFile(null)}
+                  className="ml-2 rounded-md p-1 text-gray-400 hover:bg-white/10 hover:text-white"
+                  aria-label="Remove selected file"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+
+            {editingTask?.document?.originalName && !documentFile && (
+              <p className="mt-2 text-xs text-gray-400">
+                Existing attachment: {editingTask.document.originalName}
+              </p>
+            )}
+          </div>
+
           {/* Buttons */}
           <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
-
             <button
               type="button"
               onClick={onClose}
@@ -249,7 +360,6 @@ function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
               <Check size={17} />
               {editingTask ? 'Save Changes' : 'Create Task'}
             </button>
-
           </div>
 
         </form>

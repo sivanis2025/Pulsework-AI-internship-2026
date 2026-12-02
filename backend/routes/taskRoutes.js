@@ -10,20 +10,21 @@ const {
 } = require('../controllers/taskController')
 
 const { protect } = require('../middleware/authMiddleware')
+const { upload } = require('../middleware/uploadMiddleware')
 
-// All routes require login
+// All task routes require login
 router.use(protect)
 
-// GET: Fetch logged-in user's tasks
+// Get logged-in user's tasks
 router.get('/', getTasks)
 
-// POST: Create a task
-router.post('/', createTask)
+// Create task with optional document upload
+router.post('/', upload.single('document'), createTask)
 
-// PUT: Update a task
-router.put('/:id', updateTask)
+// Update task with optional document replacement
+router.put('/:id', upload.single('document'), updateTask)
 
-// DELETE: Delete a task
+// Delete task and its Cloudinary attachment
 router.delete('/:id', deleteTask)
 
 module.exports = router

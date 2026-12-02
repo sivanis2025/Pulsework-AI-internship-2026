@@ -1,5 +1,6 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
 import {
   CheckCircle2,
   Clock3,
@@ -21,25 +22,20 @@ import DashboardHeader from '../components/DashboardHeader'
 import StatCard from '../components/StatCard'
 import CreateTaskDialog from '../components/CreateTaskDialog'
 
+const API_URL = 'http://localhost:5000/api/tasks'
+
 function Dashboard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingTask, setEditingTask] = useState(null)
+  const [tasks, setTasks] = useState([])
+  const [loading, setLoading] = useState(true)
 
   const [user] = useState(() => {
     return JSON.parse(localStorage.getItem('pulseworksUser') || 'null')
   })
 
-  // Create a separate storage key for each user
-  const userStorageId = user?._id || user?.id || user?.email
-
-  const tasksStorageKey = userStorageId
-    ? `pulseworksTasks_${userStorageId}`
-    : 'pulseworksTasks_guest'
-
-  const [tasks, setTasks] = useState(() => {
-    return JSON.parse(localStorage.getItem(tasksStorageKey) || '[]')
-  })
+  const token = localStorage.getItem('pulseworksToken')
 
   // Search and filter states
   const [searchTerm, setSearchTerm] = useState('')
@@ -47,28 +43,104 @@ function Dashboard() {
   const [priorityFilter, setPriorityFilter] = useState('All')
   const [sortBy, setSortBy] = useState('newest')
 
-  const saveTasks = (updatedTasks) => {
-    setTasks(updatedTasks)
-
-    localStorage.setItem(
-      tasksStorageKey,
-      JSON.stringify(updatedTasks)
-    )
-  }
-
-  const handleCreateTask = (task) => {
-    let updatedTasks
-
-    if (editingTask) {
-      updatedTasks = tasks.map((item) =>
-        item.id === task.id ? task : item
-      )
-    } else {
-      updatedTasks = [...tasks, task]
+  // Fetch only the logged-in user's tasks
+  const fetchTasks = async () => {
+    if (!token) {
+      setTasks([])
+      setLoading(false)
+      return
     }
 
-    saveTasks(updatedTasks)
-    setEditingTask(null)
+    try {
+      const response = await axios.get(API_URL, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      setTasks(response.data.tasks || [])
+    } catch (error) {
+      console.error('Failed to fetch tasks:', error)
+      alert(
+        error.response?.data?.message ||
+        'Unable to load tasks. Please check your backend.'
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchTasks()
+  }, [])
+
+  // Create or update a task, including its optional document
+  const handleCreateTask = async (task) => {
+    if (!token) {
+      alert('Please log in again to continue.')
+      return
+    }
+
+    try {
+      const formData = new FormData()
+
+      formData.append('title', task.title)
+      formData.append('description', task.description || '')
+      formData.append('projectId', task.projectId || '')
+      formData.append('projectName', task.projectName || '')
+      formData.append('priority', task.priority || 'Medium')
+      formData.append('status', task.status || 'To Do')
+      formData.append('dueDate', task.dueDate || '')
+
+      if (task.documentFile) {
+        formData.append('document', task.documentFile)
+      }
+
+      const config = {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+
+      if (editingTask?._id) {
+        const response = await axios.put(
+          `${API_URL}/${editingTask._id}`,
+          formData,
+          config
+        )
+
+        setTasks((previousTasks) =>
+          previousTasks.map((item) =>
+            item._id === editingTask._id ? response.data.task : item
+          )
+        )
+
+        alert('Task updated successfully!')
+      } else {
+        const response = await axios.post(
+          API_URL,
+          formData,
+          config
+        )
+
+        setTasks((previousTasks) => [
+          response.data.task,
+          ...previousTasks,
+        ])
+
+        alert('Task created successfully!')
+      }
+
+      setEditingTask(null)
+      setIsDialogOpen(false)
+    } catch (error) {
+      console.error('Task save error:', error)
+
+      alert(
+        error.response?.data?.message ||
+        'Failed to save task. Please try again.'
+      )
+    }
   }
 
   const handleEditTask = (task) => {
@@ -76,24 +148,62 @@ function Dashboard() {
     setIsDialogOpen(true)
   }
 
-  const handleDeleteTask = (taskId) => {
+  // Delete a task
+  const handleDeleteTask = async (taskId) => {
     const confirmed = window.confirm(
       'Are you sure you want to delete this task?'
     )
 
-    if (confirmed) {
-      saveTasks(tasks.filter((task) => task.id !== taskId))
+    if (!confirmed) return
+
+    try {
+      await axios.delete(`${API_URL}/${taskId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      setTasks((previousTasks) =>
+        previousTasks.filter((task) => task._id !== taskId)
+      )
+
+      alert('Task deleted successfully!')
+    } catch (error) {
+      console.error('Delete task error:', error)
+
+      alert(
+        error.response?.data?.message ||
+        'Failed to delete task.'
+      )
     }
   }
 
-  const handleStatusChange = (taskId, newStatus) => {
-    const updatedTasks = tasks.map((task) =>
-      task.id === taskId
-        ? { ...task, status: newStatus }
-        : task
-    )
+  // Update task status
+  const handleStatusChange = async (taskId, newStatus) => {
+    try {
+      const response = await axios.put(
+        `${API_URL}/${taskId}`,
+        { status: newStatus },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      )
 
-    saveTasks(updatedTasks)
+      setTasks((previousTasks) =>
+        previousTasks.map((task) =>
+          task._id === taskId ? response.data.task : task
+        )
+      )
+    } catch (error) {
+      console.error('Status update error:', error)
+
+      alert(
+        error.response?.data?.message ||
+        'Failed to update task status.'
+      )
+    }
   }
 
   const openCreateDialog = () => {
@@ -158,7 +268,7 @@ function Dashboard() {
   const formattedDate = (date) => {
     if (!date) return 'No due date'
 
-    return new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
+    return new Date(date).toLocaleDateString('en-IN', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -185,11 +295,11 @@ function Dashboard() {
     })
     .sort((a, b) => {
       if (sortBy === 'newest') {
-        return Number(b.id) - Number(a.id)
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
       }
 
       if (sortBy === 'oldest') {
-        return Number(a.id) - Number(b.id)
+        return new Date(a.createdAt || 0) - new Date(b.createdAt || 0)
       }
 
       if (sortBy === 'dueDate') {
@@ -410,7 +520,13 @@ function Dashboard() {
             )}
 
             {/* Task Cards */}
-            {tasks.length === 0 ? (
+            {loading ? (
+              <div className="flex min-h-72 items-center justify-center rounded-2xl border border-white/10 bg-[#171319]">
+                <p className="text-sm text-gray-400">
+                  Loading your tasks...
+                </p>
+              </div>
+            ) : tasks.length === 0 ? (
               <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#171319] px-6 text-center">
 
                 <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E879A8]/10 text-[#E879A8]">
@@ -461,7 +577,7 @@ function Dashboard() {
 
                 {filteredTasks.map((task) => (
                   <div
-                    key={task.id}
+                    key={task._id}
                     className="group rounded-xl border border-white/10 bg-[#171319] p-5 transition hover:border-[#E879A8]/40"
                   >
 
@@ -487,7 +603,7 @@ function Dashboard() {
                         </button>
 
                         <button
-                          onClick={() => handleDeleteTask(task.id)}
+                          onClick={() => handleDeleteTask(task._id)}
                           className="rounded-md p-2 text-gray-400 hover:bg-red-500/10 hover:text-red-400"
                           aria-label="Delete task"
                         >
@@ -505,6 +621,23 @@ function Dashboard() {
                       {task.description || 'No description added.'}
                     </p>
 
+                    {/* Project */}
+                    {task.projectName && (
+                      <p className="mt-3 text-xs text-[#E879A8]">
+                        Project: {task.projectName}
+                      </p>
+                    )}
+
+                    {/* Attached Document */}
+                    {task.document?.originalName && (
+                      <div className="mt-4 flex items-center gap-2 rounded-lg border border-white/10 bg-[#0B090C] px-3 py-2 text-xs text-gray-300">
+                        <ListTodo size={15} className="shrink-0 text-[#E879A8]" />
+                        <span className="truncate">
+                          {task.document.originalName}
+                        </span>
+                      </div>
+                    )}
+
                     {/* Due Date */}
                     <div className="mt-5 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-gray-500">
                       <CalendarDays size={15} />
@@ -520,7 +653,7 @@ function Dashboard() {
                       <select
                         value={task.status || 'To Do'}
                         onChange={(e) =>
-                          handleStatusChange(task.id, e.target.value)
+                          handleStatusChange(task._id, e.target.value)
                         }
                         className="w-full rounded-lg border border-white/10 bg-[#0B090C] px-3 py-2.5 text-xs text-white outline-none transition focus:border-[#E879A8]"
                       >
