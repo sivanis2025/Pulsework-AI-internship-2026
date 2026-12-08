@@ -283,19 +283,32 @@ const updateTask = async (req, res) => {
       })
     }
 
+    // Members may update progress only. Enforce this at the API layer,
+    // so sending extra fields or a document upload cannot change task details.
+    if (req.user.role === 'Member') {
+      const submittedFields = Object.keys(req.body || {})
+      const hasDisallowedFields = submittedFields.some(
+        (field) => field !== 'status'
+      )
+
+      if (req.file || hasDisallowedFields) {
+        return res.status(403).json({
+          message: 'Members can only update task status/progress',
+        })
+      }
+
+      if (
+        typeof req.body.status !== 'string' ||
+        !req.body.status.trim()
+      ) {
+        return res.status(400).json({
+          message: 'A valid task status is required',
+        })
+      }
+    }
+
     const oldStatus = task.status
     const oldAssigneeId = getId(task.assignedTo)
-
-    // Members can edit tasks they are allowed to access,
-    // but they cannot change the assignment.
-    if (
-      req.user.role === 'Member' &&
-      req.body.assignedTo !== undefined
-    ) {
-      return res.status(403).json({
-        message: 'Members cannot change task assignments',
-      })
-    }
 
     const {
       title,
