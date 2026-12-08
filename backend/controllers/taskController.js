@@ -8,16 +8,14 @@ const mongoose = require('mongoose')
 const { Readable } = require('stream')
 
 // Safely create notifications without affecting task operations
-const createNotifications = async (notifications) => {
+const createNotifications = async (notifications, io) => {
   try {
     const uniqueNotifications = []
     const seen = new Set()
 
     for (const notification of notifications) {
       if (!notification.recipient) continue
-
-      const key = `${notification.recipient}-${notification.title}-${notification.task}`
-
+      const key = String(notification.recipient) + '-' + notification.title + '-' + String(notification.task)
       if (!seen.has(key)) {
         seen.add(key)
         uniqueNotifications.push(notification)
@@ -25,10 +23,19 @@ const createNotifications = async (notifications) => {
     }
 
     if (uniqueNotifications.length > 0) {
-      await Notification.insertMany(uniqueNotifications)
+      const savedNotifications = await Notification.insertMany(uniqueNotifications)
+      if (io) {
+        const populatedNotifications = await Notification.populate(savedNotifications, [
+          { path: 'sender', select: 'name email' },
+          { path: 'task', select: 'title' },
+        ])
+        for (const notification of populatedNotifications) {
+          io.to(notification.recipient.toString()).emit('notification:new', notification)
+        }
+      }
     }
   } catch (error) {
-    console.error('Notification creation error:', error.message)
+    console.error('Notification creation/realtime error:', error.message)
   }
 }
 
@@ -238,7 +245,7 @@ const createTask = async (req, res) => {
         })
       }
 
-      await createNotifications(notifications)
+      await createNotifications(notifications, req.app.get('io'))
     }
 
     const populatedTask = await Task.findById(task._id)
@@ -468,7 +475,7 @@ const updateTask = async (req, res) => {
       }
     }
 
-    await createNotifications(notifications)
+    await createNotifications(notifications, req.app.get('io'))
 
     const updatedTask = await Task.findById(task._id)
       .populate('owner', 'name email role')
