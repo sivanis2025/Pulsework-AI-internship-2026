@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { io } from 'socket.io-client'
 import {
   Bell,
   CheckCheck,
@@ -61,6 +62,26 @@ function Notifications() {
 
   useEffect(() => {
     fetchNotifications()
+    const token = getToken()
+    if (!token) return undefined
+
+    const socket = io('http://localhost:5000', {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+    })
+
+    socket.on('notification:new', (notification) => {
+      setNotifications((previous) => {
+        if (previous.some((item) => item._id === notification._id)) return previous
+        return [notification, ...previous]
+      })
+    })
+
+    socket.on('connect_error', (socketError) => {
+      console.error('Realtime notification connection error:', socketError.message)
+    })
+
+    return () => socket.disconnect()
   }, [])
 
   // Mark one notification as read
