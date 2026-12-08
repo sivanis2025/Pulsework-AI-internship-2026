@@ -1,6 +1,7 @@
 const mongoose = require('mongoose')
 const Team = require('../models/Team')
 const User = require('../models/User')
+const Task = require('../models/Task')
 
 const isAdmin = (user) => user.role === 'Admin'
 const userId = (user) => user.id || user._id?.toString()
@@ -225,6 +226,7 @@ const deleteTeam = async (req, res) => {
 
     const affectedIds = [...team.members, ...(team.manager ? [team.manager] : [])]
     await User.updateMany({ _id: { $in: affectedIds } }, { $set: { teamId: null, role: 'Member' } })
+    await Task.updateMany({ teamId: team._id }, { $set: { teamId: null } })
     await team.deleteOne()
 
     return res.status(200).json({ success: true, message: 'Team deleted and its users returned to unassigned Member status' })
