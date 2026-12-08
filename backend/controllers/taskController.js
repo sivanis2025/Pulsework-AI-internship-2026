@@ -2,6 +2,7 @@
 const Task = require('../models/Task')
 const User = require('../models/User')
 const Notification = require('../models/Notification')
+const Team = require('../models/Team')
 const cloudinary = require('../config/cloudinary')
 const mongoose = require('mongoose')
 const { Readable } = require('stream')
@@ -71,37 +72,20 @@ const deleteFromCloudinary = async (publicId, resourceType = 'raw') => {
 }
 
 // Task visibility based on role
-const getTaskAccessFilter = (user) => {
-  if (user.role === 'Admin') {
-    return {}
-  }
+const getTaskAccessFilter = async (user) => {
+  if (user.role === 'Admin') return {}
 
   if (user.role === 'Manager') {
-    return {
-      $or: [
-        { owner: user.id },
-        { assignedBy: user.id },
-      ],
-    }
+    const team = await Team.findOne({ manager: user.id }).select('_id')
+    return team ? { teamId: team._id } : { _id: null }
   }
 
-  // Members can see:
-  // 1. Tasks assigned to them.
-  // 2. Their own tasks only if they are unassigned.
-  //
-  // If a Member assigns their task to another employee,
-  // they immediately lose access to that task.
+  // Members can see tasks assigned to them and their own unassigned tasks.
   return {
     $or: [
       { assignedTo: user.id },
-      {
-        owner: user.id,
-        assignedTo: null,
-      },
-      {
-        owner: user.id,
-        assignedTo: { $exists: false },
-      },
+      { owner: user.id, assignedTo: null },
+      { owner: user.id, assignedTo: { $exists: false } },
     ],
   }
 }
@@ -110,7 +94,7 @@ const getTaskAccessFilter = (user) => {
 const getTasks = async (req, res) => {
   try {
     const tasks = await Task.find(
-      getTaskAccessFilter(req.user)
+      await getTaskAccessFilter(req.user)
     )
       .populate('owner', 'name email role')
       .populate('assignedTo', 'name email role')
@@ -183,6 +167,24 @@ const createTask = async (req, res) => {
       }
     }
 
+    let taskTeamId = null
+
+    if (req.user.role === 'Manager') {
+      const managerTeam = await Team.findOne({ manager: req.user.id })
+      if (!managerTeam) {
+        return res.status(403).json({ message: 'You are not assigned to a team.' })
+      }
+      if (assignedUser && assignedUser.teamId?.toString() !== managerTeam._id.toString()) {
+        return res.status(403).json({ message: 'Managers can assign tasks only to Members of their own team.' })
+      }
+      taskTeamId = managerTeam._id
+    } else if (req.user.role === 'Member') {
+      const memberAccount = await User.findById(req.user.id).select('teamId')
+      taskTeamId = memberAccount?.teamId || null
+    } else if (assignedUser) {
+      taskTeamId = assignedUser.teamId || null
+    }
+
     let document = null
 
     if (req.file) {
@@ -209,6 +211,7 @@ const createTask = async (req, res) => {
       owner: req.user.id,
       assignedTo: assignedUser?._id || null,
       assignedBy: assignedUser ? req.user.id : null,
+      teamId: taskTeamId,
       document,
     })
 
@@ -271,7 +274,7 @@ const updateTask = async (req, res) => {
   try {
     const task = await Task.findOne({
       _id: req.params.id,
-      ...getTaskAccessFilter(req.user),
+      ...await getTaskAccessFilter(req.user),
     })
 
     if (!task) {
@@ -342,13 +345,22 @@ const updateTask = async (req, res) => {
           })
         }
 
-        if (
-          req.user.role === 'Manager' &&
-          assignedUser.role !== 'Member'
-        ) {
-          return res.status(403).json({
-            message: 'Managers can assign tasks only to Members',
-          })
+        if (req.user.role === 'Manager') {
+          const managerTeam = await Team.findOne({ manager: req.user.id })
+          if (
+            !managerTeam ||
+            assignedUser.role !== 'Member' ||
+            assignedUser.teamId?.toString() !== managerTeam._id.toString() ||
+            task.teamId?.toString() !== managerTeam._id.toString()
+          ) {
+            return res.status(403).json({
+              message: 'Managers can assign tasks only to Members of their own team.',
+            })
+          }
+        }
+
+        if (req.user.role === 'Admin') {
+          task.teamId = assignedUser.teamId || null
         }
 
         task.assignedTo = assignedUser._id
@@ -476,7 +488,7 @@ const deleteTask = async (req, res) => {
   try {
     const filter = {
       _id: req.params.id,
-      ...getTaskAccessFilter(req.user),
+      ...await getTaskAccessFilter(req.user),
     }
 
     // Members can delete only their own unassigned tasks
