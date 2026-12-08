@@ -4,12 +4,8 @@ const Notification = require('../models/Notification')
 // Get notifications
 const getNotifications = async (req, res) => {
   try {
-    const filter =
-      req.user.role === 'Admin'
-        ? {}
-        : { recipient: req.user.id }
-
-    const notifications = await Notification.find(filter)
+    // Notifications are private to their recipient, including for Admins.
+    const notifications = await Notification.find({ recipient: req.user.id })
       .populate('sender', 'name email')
       .populate('task', 'title status')
       .sort({ createdAt: -1 })
