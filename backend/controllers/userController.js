@@ -1,6 +1,7 @@
 
 const mongoose = require('mongoose')
 const User = require('../models/User')
+const Team = require('../models/Team')
 
 // Get all registered users
 const getAllUsers = async (req, res) => {
@@ -67,6 +68,13 @@ const updateUserRole = async (req, res) => {
       })
     }
 
+    if (role === 'Manager') {
+      return res.status(400).json({
+        success: false,
+        message: 'Appoint Managers through Team Management so they are linked to a team.',
+      })
+    }
+
     const user = await User.findById(id)
 
     if (!user) {
@@ -86,6 +94,15 @@ const updateUserRole = async (req, res) => {
           message: 'At least one Admin must remain.',
         })
       }
+    }
+
+    // Keep team membership consistent when an account changes role.
+    if (user.role === 'Manager') {
+      await Team.updateOne({ manager: user._id }, { $set: { manager: null } })
+    }
+    if (user.teamId) {
+      await Team.updateMany({ _id: user.teamId }, { $pull: { members: user._id } })
+      user.teamId = null
     }
 
     user.role = role
