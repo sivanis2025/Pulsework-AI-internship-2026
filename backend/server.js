@@ -1,31 +1,34 @@
 
 const express = require('express')
+const cookieParser = require('cookie-parser')
 require('dotenv').config()
 
 const connectDB = require('./config/db')
 
 const authRoutes = require('./routes/authRoutes')
 const taskRoutes = require('./routes/taskRoutes')
+const aiRoutes = require('./routes/aiRoutes')
+const userRoutes = require('./routes/userRoutes')
+const notificationRoutes = require('./routes/notificationRoutes')
 
 const corsConfig = require('./middleware/corsConfig')
 const helmetConfig = require('./middleware/helmetConfig')
 
 const app = express()
 
-// Security middleware
 app.use(helmetConfig)
-
-// CORS configuration
 app.use(corsConfig)
-
-// Body parser
 app.use(express.json())
+app.use(cookieParser())
 
 // API routes
 app.use('/api/auth', authRoutes)
 app.use('/api/tasks', taskRoutes)
+app.use('/api/ai', aiRoutes)
+app.use('/api/users', userRoutes)
+app.use('/api/notifications', notificationRoutes)
 
-// Backend health check
+// Home route
 app.get('/', (req, res) => {
   res.status(200).json({
     success: true,
@@ -35,7 +38,6 @@ app.get('/', (req, res) => {
 
 const PORT = process.env.PORT || 5000
 
-// Connect to MongoDB before starting the server
 const startServer = async () => {
   try {
     await connectDB()

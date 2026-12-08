@@ -27,6 +27,24 @@ const userSchema = new mongoose.Schema(
       enum: ['Admin', 'Manager', 'Member'],
       default: 'Member',
     },
+
+    // Used to invalidate previously issued JWT tokens
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+
+    // Password reset fields
+    resetPasswordToken: {
+      type: String,
+      select: false,
+    },
+
+    resetPasswordExpires: {
+      type: Date,
+      select: false,
+    },
   },
   {
     timestamps: true,

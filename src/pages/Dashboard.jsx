@@ -24,6 +24,11 @@ import CreateTaskDialog from '../components/CreateTaskDialog'
 
 const API_URL = 'http://localhost:5000/api/tasks'
 
+const getId = (value) => {
+  if (!value) return ''
+  return value._id?.toString() || value.toString()
+}
+
 function Dashboard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -32,18 +37,26 @@ function Dashboard() {
   const [loading, setLoading] = useState(true)
 
   const [user] = useState(() => {
-    return JSON.parse(localStorage.getItem('pulseworksUser') || 'null')
+    try {
+      return JSON.parse(localStorage.getItem('pulseworksUser') || 'null')
+    } catch {
+      return null
+    }
   })
 
   const token = localStorage.getItem('pulseworksToken')
+  const role = user?.role || 'Member'
+  const currentUserId = getId(user?._id || user?.id)
 
-  // Search and filter states
+  const isAdmin = role === 'Admin'
+  const isManager = role === 'Manager'
+  const isMember = role === 'Member'
+
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [priorityFilter, setPriorityFilter] = useState('All')
   const [sortBy, setSortBy] = useState('newest')
 
-  // Fetch only the logged-in user's tasks
   const fetchTasks = async () => {
     if (!token) {
       setTasks([])
@@ -53,18 +66,13 @@ function Dashboard() {
 
     try {
       const response = await axios.get(API_URL, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       })
 
       setTasks(response.data.tasks || [])
     } catch (error) {
       console.error('Failed to fetch tasks:', error)
-      alert(
-        error.response?.data?.message ||
-        'Unable to load tasks. Please check your backend.'
-      )
+      alert(error.response?.data?.message || 'Unable to load tasks.')
     } finally {
       setLoading(false)
     }
@@ -74,7 +82,35 @@ function Dashboard() {
     fetchTasks()
   }, [])
 
-  // Create or update a task, including its optional document
+  const isTaskOwner = (task) =>
+    getId(task.owner) === currentUserId
+
+  const isTaskAssignee = (task) =>
+    getId(task.assignedTo) === currentUserId
+
+  // Admin and Manager can manage tasks returned by the backend.
+  // Members can edit tasks assigned to them, or their own unassigned tasks.
+  const canEditTask = (task) => {
+    if (isAdmin || isManager) return true
+
+    if (isTaskAssignee(task)) return true
+
+    return isTaskOwner(task) && !task.assignedTo
+  }
+
+  // Members can delete only their own unassigned tasks.
+  const canDeleteTask = (task) => {
+    if (isAdmin || isManager) return true
+
+    return isTaskOwner(task) && !task.assignedTo
+  }
+
+  const canUpdateStatus = (task) => {
+    if (isAdmin || isManager) return true
+
+    return isTaskOwner(task) || isTaskAssignee(task)
+  }
+
   const handleCreateTask = async (task) => {
     if (!token) {
       alert('Please log in again to continue.')
@@ -92,14 +128,16 @@ function Dashboard() {
       formData.append('status', task.status || 'To Do')
       formData.append('dueDate', task.dueDate || '')
 
+      if (task.assignedTo) {
+        formData.append('assignedTo', task.assignedTo)
+      }
+
       if (task.documentFile) {
         formData.append('document', task.documentFile)
       }
 
       const config = {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       }
 
       if (editingTask?._id) {
@@ -117,38 +155,35 @@ function Dashboard() {
 
         alert('Task updated successfully!')
       } else {
-        const response = await axios.post(
-          API_URL,
-          formData,
-          config
-        )
+        const response = await axios.post(API_URL, formData, config)
 
         setTasks((previousTasks) => [
           response.data.task,
           ...previousTasks,
         ])
 
-        alert('Task created successfully!')
+        alert(
+          task.assignedTo
+            ? 'Task created and assigned successfully!'
+            : 'Task created successfully!'
+        )
       }
 
       setEditingTask(null)
       setIsDialogOpen(false)
     } catch (error) {
       console.error('Task save error:', error)
-
-      alert(
-        error.response?.data?.message ||
-        'Failed to save task. Please try again.'
-      )
+      alert(error.response?.data?.message || 'Failed to save task.')
     }
   }
 
   const handleEditTask = (task) => {
+    if (!canEditTask(task)) return
+
     setEditingTask(task)
     setIsDialogOpen(true)
   }
 
-  // Delete a task
   const handleDeleteTask = async (taskId) => {
     const confirmed = window.confirm(
       'Are you sure you want to delete this task?'
@@ -158,9 +193,7 @@ function Dashboard() {
 
     try {
       await axios.delete(`${API_URL}/${taskId}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       })
 
       setTasks((previousTasks) =>
@@ -170,24 +203,17 @@ function Dashboard() {
       alert('Task deleted successfully!')
     } catch (error) {
       console.error('Delete task error:', error)
-
-      alert(
-        error.response?.data?.message ||
-        'Failed to delete task.'
-      )
+      alert(error.response?.data?.message || 'Failed to delete task.')
     }
   }
 
-  // Update task status
   const handleStatusChange = async (taskId, newStatus) => {
     try {
       const response = await axios.put(
         `${API_URL}/${taskId}`,
         { status: newStatus },
         {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { Authorization: `Bearer ${token}` },
         }
       )
 
@@ -198,11 +224,7 @@ function Dashboard() {
       )
     } catch (error) {
       console.error('Status update error:', error)
-
-      alert(
-        error.response?.data?.message ||
-        'Failed to update task status.'
-      )
+      alert(error.response?.data?.message || 'Failed to update task status.')
     }
   }
 
@@ -211,7 +233,30 @@ function Dashboard() {
     setIsDialogOpen(true)
   }
 
-  // Statistics
+  const dashboardTitle = isAdmin
+    ? 'Workspace Overview'
+    : isManager
+      ? 'Managed Tasks'
+      : 'My Tasks'
+
+  const dashboardDescription = isAdmin
+    ? 'Monitor tasks and productivity across the entire workspace.'
+    : isManager
+      ? 'Track tasks you created and assigned to your team members.'
+      : 'Track your own tasks and the tasks assigned to you.'
+
+  const taskSectionTitle = isAdmin
+    ? 'All Workspace Tasks'
+    : isManager
+      ? 'Your Managed Tasks'
+      : 'Your Tasks'
+
+  const statsDescription = isAdmin
+    ? 'Across the entire workspace'
+    : isManager
+      ? 'Tasks you created or assigned'
+      : 'Tasks you created or were assigned'
+
   const totalTasks = tasks.length
 
   const completedTasks = tasks.filter(
@@ -230,7 +275,7 @@ function Dashboard() {
     {
       title: 'Total Tasks',
       value: totalTasks,
-      change: 'Tasks in your workspace',
+      change: statsDescription,
       icon: ListTodo,
     },
     {
@@ -275,7 +320,6 @@ function Dashboard() {
     })
   }
 
-  // Search, filter and sort tasks
   const filteredTasks = tasks
     .filter((task) => {
       const title = task.title || ''
@@ -309,11 +353,7 @@ function Dashboard() {
       }
 
       if (sortBy === 'priority') {
-        const priorityOrder = {
-          High: 3,
-          Medium: 2,
-          Low: 1,
-        }
+        const priorityOrder = { High: 3, Medium: 2, Low: 1 }
 
         return (
           (priorityOrder[b.priority] || 0) -
@@ -338,25 +378,21 @@ function Dashboard() {
 
   return (
     <div className="min-h-screen bg-[#0B090C] text-white">
-
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
       />
 
       <div className="min-h-screen lg:pl-64">
-
         <DashboardHeader
           onMenuClick={() => setIsSidebarOpen(true)}
         />
 
         <main className="px-5 py-8 lg:px-8">
-
-          {/* Welcome */}
           <section className="mb-8 flex flex-wrap items-center justify-between gap-5">
             <div>
               <p className="mb-2 text-sm text-[#E879A8]">
-                WORKSPACE OVERVIEW
+                {dashboardTitle.toUpperCase()}
               </p>
 
               <h1 className="text-2xl font-bold sm:text-3xl">
@@ -367,7 +403,11 @@ function Dashboard() {
               </h1>
 
               <p className="mt-2 text-sm text-gray-400">
-                Manage your work and keep your productivity moving.
+                {dashboardDescription}
+              </p>
+
+              <p className="mt-2 text-xs text-gray-500">
+                Your role: <span className="text-[#E879A8]">{role}</span>
               </p>
             </div>
 
@@ -380,7 +420,6 @@ function Dashboard() {
             </button>
           </section>
 
-          {/* Statistics */}
           <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
             {stats.map((stat) => (
               <StatCard
@@ -393,17 +432,15 @@ function Dashboard() {
             ))}
           </section>
 
-          {/* Task Management */}
           <section className="mt-9">
-
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-semibold">
-                  Your Tasks
+                  {taskSectionTitle}
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-500">
-                  Search, organize and manage your daily work.
+                  Search, organize and manage your tasks.
                 </p>
               </div>
 
@@ -412,13 +449,9 @@ function Dashboard() {
               </span>
             </div>
 
-            {/* Search and Filters */}
             {tasks.length > 0 && (
               <div className="mb-6 rounded-xl border border-white/10 bg-[#171319] p-4">
-
                 <div className="flex flex-col gap-4">
-
-                  {/* Search */}
                   <div className="relative">
                     <Search
                       size={18}
@@ -434,9 +467,7 @@ function Dashboard() {
                     />
                   </div>
 
-                  {/* Filters */}
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-
                     <div>
                       <label className="mb-2 flex items-center gap-2 text-xs text-gray-400">
                         <SlidersHorizontal size={14} />
@@ -489,12 +520,9 @@ function Dashboard() {
                         <option value="priority">Highest Priority</option>
                       </select>
                     </div>
-
                   </div>
 
-                  {/* Filter Summary */}
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-
                     <p className="text-xs text-gray-500">
                       Showing{' '}
                       <span className="font-semibold text-white">
@@ -512,33 +540,27 @@ function Dashboard() {
                         Clear Filters
                       </button>
                     )}
-
                   </div>
-
                 </div>
               </div>
             )}
 
-            {/* Task Cards */}
             {loading ? (
               <div className="flex min-h-72 items-center justify-center rounded-2xl border border-white/10 bg-[#171319]">
-                <p className="text-sm text-gray-400">
-                  Loading your tasks...
-                </p>
+                <p className="text-sm text-gray-400">Loading tasks...</p>
               </div>
             ) : tasks.length === 0 ? (
               <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#171319] px-6 text-center">
-
                 <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E879A8]/10 text-[#E879A8]">
                   <ListTodo size={30} />
                 </div>
 
                 <h3 className="text-xl font-semibold text-white">
-                  No tasks created yet
+                  No tasks available
                 </h3>
 
                 <p className="mt-2 max-w-sm text-sm leading-6 text-gray-400">
-                  Your workspace is ready! Create your first task and start organizing your work.
+                  Create your first task or wait for a task to be assigned to you.
                 </p>
 
                 <button
@@ -548,11 +570,9 @@ function Dashboard() {
                   <Plus size={18} />
                   Create Your First Task
                 </button>
-
               </div>
             ) : filteredTasks.length === 0 ? (
               <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#171319] px-6 text-center">
-
                 <Search size={32} className="mb-4 text-gray-500" />
 
                 <h3 className="text-lg font-semibold">
@@ -570,19 +590,15 @@ function Dashboard() {
                   <X size={15} />
                   Clear Filters
                 </button>
-
               </div>
             ) : (
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-
                 {filteredTasks.map((task) => (
                   <div
                     key={task._id}
                     className="group rounded-xl border border-white/10 bg-[#171319] p-5 transition hover:border-[#E879A8]/40"
                   >
-
                     <div className="mb-5 flex items-start justify-between gap-3">
-
                       <div className="flex flex-wrap gap-2">
                         <span className={`rounded-full px-3 py-1 text-xs ${getStatusStyle(task.status)}`}>
                           {task.status}
@@ -594,23 +610,26 @@ function Dashboard() {
                       </div>
 
                       <div className="flex gap-1">
-                        <button
-                          onClick={() => handleEditTask(task)}
-                          className="rounded-md p-2 text-gray-400 hover:bg-white/10 hover:text-[#E879A8]"
-                          aria-label="Edit task"
-                        >
-                          <Pencil size={16} />
-                        </button>
+                        {canEditTask(task) && (
+                          <button
+                            onClick={() => handleEditTask(task)}
+                            className="rounded-md p-2 text-gray-400 hover:bg-white/10 hover:text-[#E879A8]"
+                            aria-label="Edit task"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        )}
 
-                        <button
-                          onClick={() => handleDeleteTask(task._id)}
-                          className="rounded-md p-2 text-gray-400 hover:bg-red-500/10 hover:text-red-400"
-                          aria-label="Delete task"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        {canDeleteTask(task) && (
+                          <button
+                            onClick={() => handleDeleteTask(task._id)}
+                            className="rounded-md p-2 text-gray-400 hover:bg-red-500/10 hover:text-red-400"
+                            aria-label="Delete task"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                       </div>
-
                     </div>
 
                     <h3 className="text-lg font-semibold text-white">
@@ -621,14 +640,21 @@ function Dashboard() {
                       {task.description || 'No description added.'}
                     </p>
 
-                    {/* Project */}
                     {task.projectName && (
                       <p className="mt-3 text-xs text-[#E879A8]">
                         Project: {task.projectName}
                       </p>
                     )}
 
-                    {/* Attached Document */}
+                    {task.assignedTo && (
+                      <p className="mt-3 text-xs text-blue-400">
+                        Assigned to:{' '}
+                        {typeof task.assignedTo === 'object'
+                          ? task.assignedTo.name
+                          : 'Employee'}
+                      </p>
+                    )}
+
                     {task.document?.originalName && (
                       <div className="mt-4 flex items-center gap-2 rounded-lg border border-white/10 bg-[#0B090C] px-3 py-2 text-xs text-gray-300">
                         <ListTodo size={15} className="shrink-0 text-[#E879A8]" />
@@ -638,30 +664,42 @@ function Dashboard() {
                       </div>
                     )}
 
-                    {/* Due Date */}
                     <div className="mt-5 flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-gray-500">
                       <CalendarDays size={15} />
                       Due: {formattedDate(task.dueDate)}
                     </div>
 
-                    {/* Quick Status Update */}
-                    <div className="mt-4">
-                      <label className="mb-2 block text-xs text-gray-500">
-                        Update Task Status
-                      </label>
+                    {isMember && isTaskAssignee(task) && !isTaskOwner(task) && (
+                      <p className="mt-3 text-xs text-blue-400">
+                        Assigned to you
+                      </p>
+                    )}
 
-                      <select
-                        value={task.status || 'To Do'}
-                        onChange={(e) =>
-                          handleStatusChange(task._id, e.target.value)
-                        }
-                        className="w-full rounded-lg border border-white/10 bg-[#0B090C] px-3 py-2.5 text-xs text-white outline-none transition focus:border-[#E879A8]"
-                      >
-                        <option value="To Do">To Do</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Completed">Completed</option>
-                      </select>
-                    </div>
+                    {isMember && isTaskOwner(task) && !task.assignedTo && (
+                      <p className="mt-3 text-xs text-[#E879A8]">
+                        Created by you
+                      </p>
+                    )}
+
+                    {canUpdateStatus(task) && (
+                      <div className="mt-4">
+                        <label className="mb-2 block text-xs text-gray-500">
+                          Update Task Status
+                        </label>
+
+                        <select
+                          value={task.status || 'To Do'}
+                          onChange={(e) =>
+                            handleStatusChange(task._id, e.target.value)
+                          }
+                          className="w-full rounded-lg border border-white/10 bg-[#0B090C] px-3 py-2.5 text-xs text-white outline-none transition focus:border-[#E879A8]"
+                        >
+                          <option value="To Do">To Do</option>
+                          <option value="In Progress">In Progress</option>
+                          <option value="Completed">Completed</option>
+                        </select>
+                      </div>
+                    )}
 
                     {task.status === 'Completed' && (
                       <div className="mt-3 flex items-center gap-2 text-xs text-green-400">
@@ -669,18 +707,13 @@ function Dashboard() {
                         Task completed successfully
                       </div>
                     )}
-
                   </div>
                 ))}
-
               </div>
             )}
-
           </section>
 
-          {/* Productivity Summary */}
           <section className="mt-8 rounded-xl border border-white/10 bg-[#171319] p-6">
-
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-semibold">
@@ -688,7 +721,11 @@ function Dashboard() {
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-500">
-                  Your current workspace progress.
+                  {isAdmin
+                    ? 'Overall workspace progress.'
+                    : isManager
+                      ? 'Progress of tasks you manage.'
+                      : 'Your personal task progress.'}
                 </p>
               </div>
 
@@ -713,9 +750,7 @@ function Dashboard() {
             <p className="mt-3 text-xs text-gray-500">
               {completedTasks} out of {totalTasks} tasks completed.
             </p>
-
           </section>
-
         </main>
       </div>
 
@@ -728,7 +763,6 @@ function Dashboard() {
         onCreate={handleCreateTask}
         editingTask={editingTask}
       />
-
     </div>
   )
 }

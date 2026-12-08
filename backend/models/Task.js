@@ -74,10 +74,32 @@ const taskSchema = new mongoose.Schema(
       default: null,
     },
 
+    // User who created the task
     owner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+    },
+
+    // Team member assigned to complete the task
+    assignedTo: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+
+    // Manager or Admin who assigned the task
+    assignedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+
+    // Optional team reference for future team grouping
+    teamId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Team',
+      default: null,
     },
   },
   {

@@ -1,5 +1,6 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
 import {
   Bell,
   CheckCheck,
@@ -10,69 +11,149 @@ import {
   Info,
   Search,
   BellRing,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react'
 
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
+const API_URL = 'http://localhost:5000/api'
+
 function Notifications() {
-  const currentUser = JSON.parse(
-    localStorage.getItem('pulseworksUser') || '{}'
-  )
-
-  const userStorageId =
-    currentUser._id || currentUser.id || currentUser.email || 'guest'
-
-  const notificationsStorageKey =
-    `pulseworksNotifications_${userStorageId}`
-
-  const [notifications, setNotifications] = useState(() => {
-    try {
-      const saved = localStorage.getItem(notificationsStorageKey)
-      return saved ? JSON.parse(saved) : []
-    } catch {
-      return []
-    }
-  })
-
+  const [notifications, setNotifications] = useState([])
   const [filter, setFilter] = useState('All')
   const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [updatingId, setUpdatingId] = useState(null)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  const saveNotifications = (updated) => {
-    setNotifications(updated)
+  const getToken = () => localStorage.getItem('pulseworksToken')
 
-    localStorage.setItem(
-      notificationsStorageKey,
-      JSON.stringify(updated)
-    )
+  // Fetch notifications from MongoDB
+  const fetchNotifications = async () => {
+    try {
+      setLoading(true)
+      setError('')
+
+      const response = await axios.get(
+        `${API_URL}/notifications`,
+        {
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+        }
+      )
+
+      setNotifications(response.data.notifications || [])
+    } catch (err) {
+      console.error('Fetch notifications error:', err)
+
+      setError(
+        err.response?.data?.message ||
+        'Failed to load notifications. Please try again.'
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchNotifications()
+  }, [])
+
+  // Mark one notification as read
+  const markAsRead = async (id) => {
+    try {
+      setUpdatingId(id)
+
+      await axios.put(
+        `${API_URL}/notifications/${id}/read`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+        }
+      )
+
+      setNotifications((previous) =>
+        previous.map((item) =>
+          item._id === id ? { ...item, read: true } : item
+        )
+      )
+    } catch (err) {
+      console.error('Mark notification read error:', err)
+      setError(
+        err.response?.data?.message ||
+        'Could not mark notification as read.'
+      )
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
+  // Mark all own notifications as read
+  const markAllAsRead = async () => {
+    try {
+      setUpdatingId('all')
+
+      await axios.put(
+        `${API_URL}/notifications/read-all`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+        }
+      )
+
+      setNotifications((previous) =>
+        previous.map((item) => ({ ...item, read: true }))
+      )
+    } catch (err) {
+      console.error('Mark all notifications read error:', err)
+      setError(
+        err.response?.data?.message ||
+        'Could not mark notifications as read.'
+      )
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
+  // Delete one notification
+  const deleteNotification = async (id) => {
+    try {
+      setUpdatingId(id)
+
+      await axios.delete(
+        `${API_URL}/notifications/${id}`,
+        {
+          headers: {
+            Authorization: `Bearer ${getToken()}`,
+          },
+        }
+      )
+
+      setNotifications((previous) =>
+        previous.filter((item) => item._id !== id)
+      )
+    } catch (err) {
+      console.error('Delete notification error:', err)
+      setError(
+        err.response?.data?.message ||
+        'Could not delete notification.'
+      )
+    } finally {
+      setUpdatingId(null)
+    }
   }
 
   const unreadCount = notifications.filter(
     (item) => !item.read
   ).length
-
-  const markAsRead = (id) => {
-    saveNotifications(
-      notifications.map((item) =>
-        item.id === id ? { ...item, read: true } : item
-      )
-    )
-  }
-
-  const markAllAsRead = () => {
-    saveNotifications(
-      notifications.map((item) => ({
-        ...item,
-        read: true,
-      }))
-    )
-  }
-
-  const deleteNotification = (id) => {
-    saveNotifications(
-      notifications.filter((item) => item.id !== id)
-    )
-  }
 
   const filteredNotifications = notifications.filter((item) => {
     const matchesFilter =
@@ -81,7 +162,7 @@ function Notifications() {
       (filter === 'Read' && item.read)
 
     const matchesSearch =
-      `${item.title} ${item.message}`
+      `${item.title} ${item.message} ${item.sender?.name || ''}`
         .toLowerCase()
         .includes(search.toLowerCase())
 
@@ -95,12 +176,29 @@ function Notifications() {
     return Info
   }
 
+  const formatTime = (date) => {
+    if (!date) return 'Recently'
+
+    return new Date(date).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+
   return (
     <div className="min-h-screen bg-[#0B090C] text-white">
-      <Sidebar />
+      <Sidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
 
       <main className="md:ml-64 min-h-screen">
-        <DashboardHeader />
+        <DashboardHeader
+          onMenuClick={() => setSidebarOpen(true)}
+        />
 
         <div className="p-5 md:p-8 space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -114,15 +212,39 @@ function Notifications() {
               </p>
             </div>
 
-            <button
-              onClick={markAllAsRead}
-              disabled={unreadCount === 0}
-              className="flex items-center justify-center gap-2 bg-[#E879A8] text-black font-semibold px-5 py-3 rounded-xl hover:bg-[#F2A1C0] disabled:opacity-40 transition"
-            >
-              <CheckCheck size={18} />
-              Mark all as read
-            </button>
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={fetchNotifications}
+                disabled={loading}
+                className="flex items-center justify-center gap-2 bg-white/5 border border-white/10 text-white px-4 py-3 rounded-xl hover:bg-white/10 disabled:opacity-40 transition"
+              >
+                <RefreshCw size={18} />
+                Refresh
+              </button>
+
+              <button
+                onClick={markAllAsRead}
+                disabled={unreadCount === 0 || updatingId === 'all'}
+                className="flex items-center justify-center gap-2 bg-[#E879A8] text-black font-semibold px-5 py-3 rounded-xl hover:bg-[#F2A1C0] disabled:opacity-40 transition"
+              >
+                <CheckCheck size={18} />
+                Mark all as read
+              </button>
+            </div>
           </div>
+
+          {error && (
+            <div className="flex items-center gap-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl p-4">
+              <AlertCircle size={20} />
+              <p className="text-sm flex-1">{error}</p>
+              <button
+                onClick={() => setError('')}
+                className="text-sm hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
@@ -193,14 +315,19 @@ function Notifications() {
               />
             </div>
 
-            {filteredNotifications.length === 0 ? (
+            {loading ? (
+              <div className="text-center py-14 text-gray-400">
+                <RefreshCw className="mx-auto mb-3 animate-spin" size={30} />
+                Loading notifications...
+              </div>
+            ) : filteredNotifications.length === 0 ? (
               <div className="text-center py-14">
                 <Bell
                   className="mx-auto text-gray-600 mb-4"
                   size={40}
                 />
                 <h3 className="font-semibold">
-                  No notifications yet
+                  No notifications found
                 </h3>
                 <p className="text-sm text-gray-500 mt-2">
                   You're all caught up!
@@ -213,7 +340,7 @@ function Notifications() {
 
                   return (
                     <div
-                      key={item.id}
+                      key={item._id}
                       className={`flex gap-4 items-start border rounded-xl p-4 transition ${
                         item.read
                           ? 'border-white/10 bg-transparent'
@@ -241,26 +368,34 @@ function Notifications() {
                           {item.message}
                         </p>
 
-                        <p className="text-xs text-gray-600 mt-3">
-                          {item.time}
+                        {item.sender?.name && (
+                          <p className="text-xs text-gray-500 mt-2">
+                            From: {item.sender.name}
+                          </p>
+                        )}
+
+                        <p className="text-xs text-gray-600 mt-2">
+                          {formatTime(item.createdAt)}
                         </p>
                       </div>
 
                       <div className="flex items-center gap-2">
                         {!item.read && (
                           <button
-                            onClick={() => markAsRead(item.id)}
+                            onClick={() => markAsRead(item._id)}
+                            disabled={updatingId === item._id}
                             title="Mark as read"
-                            className="p-2 text-gray-500 hover:text-[#E879A8]"
+                            className="p-2 text-gray-500 hover:text-[#E879A8] disabled:opacity-40"
                           >
                             <CheckCheck size={17} />
                           </button>
                         )}
 
                         <button
-                          onClick={() => deleteNotification(item.id)}
+                          onClick={() => deleteNotification(item._id)}
+                          disabled={updatingId === item._id}
                           title="Delete notification"
-                          className="p-2 text-gray-500 hover:text-red-400"
+                          className="p-2 text-gray-500 hover:text-red-400 disabled:opacity-40"
                         >
                           <Trash2 size={17} />
                         </button>

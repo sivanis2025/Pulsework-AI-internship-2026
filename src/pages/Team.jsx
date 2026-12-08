@@ -1,92 +1,62 @@
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
 import {
   Users,
-  UserPlus,
   Search,
   Mail,
   ShieldCheck,
-  Trash2,
-  X,
   Crown,
+  RefreshCw,
+  AlertCircle,
+  UserCog,
 } from 'lucide-react'
 
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
+const API_URL = 'http://localhost:5000/api'
+
 function Team() {
+  const [members, setMembers] = useState([])
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
   const currentUser = JSON.parse(
     localStorage.getItem('pulseworksUser') || '{}'
   )
 
-  const userStorageId =
-    currentUser._id || currentUser.id || currentUser.email || 'guest'
+  const fetchMembers = async () => {
+    try {
+      setLoading(true)
+      setError('')
 
-  const teamStorageKey = `pulseworksTeam_${userStorageId}`
+      const token = localStorage.getItem('pulseworksToken')
 
-  const [members, setMembers] = useState(() => {
-    const saved = localStorage.getItem(teamStorageKey)
+      const response = await axios.get(`${API_URL}/users`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
 
-    if (saved !== null) {
-      try {
-        return JSON.parse(saved)
-      } catch {
-        return []
-      }
+      setMembers(response.data.users || [])
+    } catch (err) {
+      console.error('Fetch team members error:', err)
+
+      setError(
+        err.response?.data?.message ||
+          'Unable to load workspace members. Please try again.'
+      )
+    } finally {
+      setLoading(false)
     }
-
-    return [
-      {
-        id: `admin-${userStorageId}`,
-        name: currentUser.name || 'Workspace Admin',
-        email: currentUser.email || 'admin@pulseworks.com',
-        role: 'Admin',
-      },
-    ]
-  })
-
-  const [search, setSearch] = useState('')
-  const [showModal, setShowModal] = useState(false)
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    role: 'Member',
-  })
-
-  const saveMembers = (updatedMembers) => {
-    setMembers(updatedMembers)
-    localStorage.setItem(
-      teamStorageKey,
-      JSON.stringify(updatedMembers)
-    )
   }
 
-  const addMember = (e) => {
-    e.preventDefault()
-
-    const newMember = {
-      id: `${Date.now()}`,
-      ...formData,
-    }
-
-    saveMembers([...members, newMember])
-
-    setFormData({
-      name: '',
-      email: '',
-      role: 'Member',
-    })
-
-    setShowModal(false)
-  }
-
-  const removeMember = (id) => {
-    if (!window.confirm('Are you sure you want to remove this member?')) {
-      return
-    }
-
-    saveMembers(members.filter((member) => member.id !== id))
-  }
+  useEffect(() => {
+    fetchMembers()
+  }, [])
 
   const filteredMembers = members.filter((member) =>
     `${member.name} ${member.email} ${member.role}`
@@ -98,69 +68,134 @@ function Team() {
     (member) => member.role === 'Admin'
   ).length
 
+  const managers = members.filter(
+    (member) => member.role === 'Manager'
+  ).length
+
+  const regularMembers = members.filter(
+    (member) => member.role === 'Member'
+  ).length
+
+  const getRoleStyle = (role) => {
+    if (role === 'Admin') {
+      return 'bg-[#E879A8]/10 text-[#E879A8]'
+    }
+
+    if (role === 'Manager') {
+      return 'bg-blue-500/10 text-blue-400'
+    }
+
+    return 'bg-white/10 text-gray-300'
+  }
+
   return (
     <div className="min-h-screen bg-[#0B090C] text-white">
-      <Sidebar />
+      <Sidebar
+        isOpen={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
 
       <main className="md:ml-64 min-h-screen">
-        <DashboardHeader />
+        <DashboardHeader
+          onMenuClick={() => setSidebarOpen(true)}
+        />
 
         <div className="p-5 md:p-8 space-y-8">
+
+          {/* Page Heading */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-sm text-[#E879A8] mb-2">
                 WORKSPACE / TEAM
               </p>
-              <h1 className="text-3xl font-bold">Team Management</h1>
+
+              <h1 className="text-3xl font-bold">
+                Team Management
+              </h1>
+
               <p className="text-gray-400 mt-2">
-                Manage your workspace members and their roles.
+                View registered workspace members and their roles.
               </p>
             </div>
 
             <button
-              onClick={() => setShowModal(true)}
-              className="flex items-center justify-center gap-2 bg-[#E879A8] text-black font-semibold px-5 py-3 rounded-xl hover:bg-[#F2A1C0] transition"
+              onClick={fetchMembers}
+              disabled={loading}
+              className="flex items-center justify-center gap-2 bg-[#E879A8] text-black font-semibold px-5 py-3 rounded-xl hover:bg-[#F2A1C0] transition disabled:opacity-50"
             >
-              <UserPlus size={18} />
-              Add Member
+              <RefreshCw
+                size={18}
+                className={loading ? 'animate-spin' : ''}
+              />
+              Refresh Members
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
-              <Users className="text-[#E879A8]" size={22} />
-              <p className="text-gray-400 text-sm mt-4">Total Members</p>
-              <h2 className="text-3xl font-bold mt-1">{members.length}</h2>
-            </div>
-
-            <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
-              <ShieldCheck className="text-[#E879A8]" size={22} />
-              <p className="text-gray-400 text-sm mt-4">Administrators</p>
-              <h2 className="text-3xl font-bold mt-1">{admins}</h2>
-            </div>
+          {/* Statistics */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
 
             <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
               <Users className="text-[#E879A8]" size={22} />
-              <p className="text-gray-400 text-sm mt-4">Team Members</p>
+              <p className="text-gray-400 text-sm mt-4">
+                Total Users
+              </p>
               <h2 className="text-3xl font-bold mt-1">
-                {members.length - admins}
+                {members.length}
               </h2>
             </div>
+
+            <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
+              <Crown className="text-[#E879A8]" size={22} />
+              <p className="text-gray-400 text-sm mt-4">
+                Administrators
+              </p>
+              <h2 className="text-3xl font-bold mt-1">
+                {admins}
+              </h2>
+            </div>
+
+            <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
+              <ShieldCheck className="text-blue-400" size={22} />
+              <p className="text-gray-400 text-sm mt-4">
+                Managers
+              </p>
+              <h2 className="text-3xl font-bold mt-1">
+                {managers}
+              </h2>
+            </div>
+
+            <div className="bg-[#171319] border border-white/10 rounded-2xl p-5">
+              <UserCog className="text-[#E879A8]" size={22} />
+              <p className="text-gray-400 text-sm mt-4">
+                Team Members
+              </p>
+              <h2 className="text-3xl font-bold mt-1">
+                {regularMembers}
+              </h2>
+            </div>
+
           </div>
 
+          {/* Workspace Members */}
           <div className="bg-[#171319] border border-white/10 rounded-2xl p-5 space-y-5">
+
             <div>
-              <h2 className="text-xl font-semibold">Workspace Members</h2>
+              <h2 className="text-xl font-semibold">
+                Registered Workspace Users
+              </h2>
+
               <p className="text-sm text-gray-500 mt-1">
-                View and manage everyone in your workspace.
+                These users are fetched directly from your database.
               </p>
             </div>
 
+            {/* Search */}
             <div className="relative">
               <Search
                 className="absolute left-3 top-3 text-gray-500"
                 size={18}
               />
+
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -169,133 +204,121 @@ function Team() {
               />
             </div>
 
-            <div className="space-y-3">
-              {filteredMembers.length === 0 ? (
-                <div className="text-center py-12 text-gray-500">
-                  <Users size={36} className="mx-auto mb-3" />
-                  No team members found.
-                </div>
-              ) : (
-                filteredMembers.map((member) => (
-                  <div
-                    key={member.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-white/10 rounded-xl p-4 hover:border-[#E879A8]/40 transition"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-full bg-[#65334D] flex items-center justify-center text-[#F2A1C0] font-bold text-lg">
-                        {member.name.charAt(0).toUpperCase()}
-                      </div>
+            {/* Loading */}
+            {loading && (
+              <div className="text-center py-12 text-gray-400">
+                <RefreshCw
+                  size={30}
+                  className="mx-auto mb-3 animate-spin text-[#E879A8]"
+                />
+                Loading registered users...
+              </div>
+            )}
 
-                      <div>
-                        <h3 className="font-semibold">{member.name}</h3>
-                        <p className="text-sm text-gray-500 flex items-center gap-2 mt-1">
-                          <Mail size={13} />
-                          {member.email}
-                        </p>
-                      </div>
-                    </div>
+            {/* Error */}
+            {!loading && error && (
+              <div className="text-center py-10">
+                <AlertCircle
+                  size={36}
+                  className="mx-auto mb-3 text-red-400"
+                />
 
-                    <div className="flex items-center justify-between sm:justify-end gap-4">
-                      <span
-                        className={`text-xs px-3 py-2 rounded-full flex items-center gap-2 ${
-                          member.role === 'Admin'
-                            ? 'bg-[#E879A8]/10 text-[#E879A8]'
-                            : member.role === 'Manager'
-                              ? 'bg-blue-500/10 text-blue-400'
-                              : 'bg-white/10 text-gray-300'
-                        }`}
-                      >
-                        {member.role === 'Admin' && <Crown size={13} />}
-                        {member.role}
-                      </span>
+                <p className="text-red-400">{error}</p>
 
-                      <button
-                        onClick={() => removeMember(member.id)}
-                        className="p-2 text-gray-500 hover:text-red-400 transition"
-                        title="Remove member"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
+                <button
+                  onClick={fetchMembers}
+                  className="mt-4 px-5 py-2 rounded-xl bg-[#E879A8] text-black font-semibold"
+                >
+                  Try Again
+                </button>
+              </div>
+            )}
+
+            {/* Members List */}
+            {!loading && !error && (
+              <div className="space-y-3">
+
+                {filteredMembers.length === 0 ? (
+                  <div className="text-center py-12 text-gray-500">
+                    <Users
+                      size={36}
+                      className="mx-auto mb-3"
+                    />
+
+                    {members.length === 0
+                      ? 'No registered users found.'
+                      : 'No users match your search.'}
                   </div>
-                ))
-              )}
-            </div>
+                ) : (
+                  filteredMembers.map((member) => {
+                    const isCurrentUser =
+                      String(member._id) ===
+                      String(currentUser._id || currentUser.id)
+
+                    return (
+                      <div
+                        key={member._id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-white/10 rounded-xl p-4 hover:border-[#E879A8]/40 transition"
+                      >
+
+                        <div className="flex items-center gap-4">
+                          <div className="w-12 h-12 shrink-0 rounded-full bg-[#65334D] flex items-center justify-center text-[#F2A1C0] font-bold text-lg">
+                            {(member.name || '?')
+                              .charAt(0)
+                              .toUpperCase()}
+                          </div>
+
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-semibold">
+                                {member.name}
+                              </h3>
+
+                              {isCurrentUser && (
+                                <span className="text-xs text-[#E879A8]">
+                                  You
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-sm text-gray-500 flex items-center gap-2 mt-1">
+                              <Mail size={13} />
+                              {member.email}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-4">
+                          <span
+                            className={`text-xs px-3 py-2 rounded-full flex items-center gap-2 ${getRoleStyle(member.role)}`}
+                          >
+                            {member.role === 'Admin' && (
+                              <Crown size={13} />
+                            )}
+
+                            {member.role === 'Manager' && (
+                              <ShieldCheck size={13} />
+                            )}
+
+                            {member.role === 'Member' && (
+                              <UserCog size={13} />
+                            )}
+
+                            {member.role}
+                          </span>
+                        </div>
+
+                      </div>
+                    )
+                  })
+                )}
+
+              </div>
+            )}
+
           </div>
         </div>
       </main>
-
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-[#171319] border border-white/10 rounded-2xl p-6 w-full max-w-md">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-xl font-bold">Add Team Member</h2>
-                <p className="text-sm text-gray-500 mt-1">
-                  Add a member to your workspace.
-                </p>
-              </div>
-
-              <button onClick={() => setShowModal(false)}>
-                <X className="text-gray-400" />
-              </button>
-            </div>
-
-            <form onSubmit={addMember} className="space-y-4">
-              <div>
-                <label className="text-sm text-gray-300">Full Name</label>
-                <input
-                  required
-                  value={formData.name}
-                  onChange={(e) =>
-                    setFormData({ ...formData, name: e.target.value })
-                  }
-                  placeholder="Enter full name"
-                  className="w-full mt-2 bg-[#0B090C] border border-white/10 rounded-xl p-3 outline-none focus:border-[#E879A8]"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm text-gray-300">
-                  Email Address
-                </label>
-                <input
-                  required
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) =>
-                    setFormData({ ...formData, email: e.target.value })
-                  }
-                  placeholder="Enter email address"
-                  className="w-full mt-2 bg-[#0B090C] border border-white/10 rounded-xl p-3 outline-none focus:border-[#E879A8]"
-                />
-              </div>
-
-              <div>
-                <label className="text-sm text-gray-300">Role</label>
-                <select
-                  value={formData.role}
-                  onChange={(e) =>
-                    setFormData({ ...formData, role: e.target.value })
-                  }
-                  className="w-full mt-2 bg-[#0B090C] border border-white/10 rounded-xl p-3 outline-none"
-                >
-                  <option value="Member">Member</option>
-                  <option value="Manager">Manager</option>
-                  <option value="Admin">Admin</option>
-                </select>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full bg-[#E879A8] text-black font-semibold py-3 rounded-xl hover:bg-[#F2A1C0] transition"
-              >
-                Add Member
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

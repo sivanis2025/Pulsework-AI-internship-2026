@@ -1,9 +1,43 @@
 
 const Task = require('../models/Task')
+const User = require('../models/User')
+const Notification = require('../models/Notification')
 const cloudinary = require('../config/cloudinary')
+const mongoose = require('mongoose')
 const { Readable } = require('stream')
 
-// Upload images as image assets and documents as raw assets
+// Safely create notifications without affecting task operations
+const createNotifications = async (notifications) => {
+  try {
+    const uniqueNotifications = []
+    const seen = new Set()
+
+    for (const notification of notifications) {
+      if (!notification.recipient) continue
+
+      const key = `${notification.recipient}-${notification.title}-${notification.task}`
+
+      if (!seen.has(key)) {
+        seen.add(key)
+        uniqueNotifications.push(notification)
+      }
+    }
+
+    if (uniqueNotifications.length > 0) {
+      await Notification.insertMany(uniqueNotifications)
+    }
+  } catch (error) {
+    console.error('Notification creation error:', error.message)
+  }
+}
+
+// Get a consistent ID from an ObjectId or populated document
+const getId = (value) => {
+  if (!value) return null
+  return value._id ? value._id.toString() : value.toString()
+}
+
+// Upload files to Cloudinary
 const uploadToCloudinary = (file) => {
   return new Promise((resolve, reject) => {
     const isImage = file.mimetype.startsWith('image/')
@@ -17,14 +51,9 @@ const uploadToCloudinary = (file) => {
         unique_filename: true,
       },
       (error, result) => {
-        if (error) {
-          return reject(error)
-        }
+        if (error) return reject(error)
 
-        resolve({
-          ...result,
-          resourceType,
-        })
+        resolve({ ...result, resourceType })
       }
     )
 
@@ -32,7 +61,7 @@ const uploadToCloudinary = (file) => {
   })
 }
 
-// Delete an existing Cloudinary file
+// Delete Cloudinary files
 const deleteFromCloudinary = async (publicId, resourceType = 'raw') => {
   if (!publicId) return
 
@@ -41,20 +70,65 @@ const deleteFromCloudinary = async (publicId, resourceType = 'raw') => {
   })
 }
 
-// Get only the logged-in user's tasks
-const getTasks = async (req, res) => {
-  try {
-    const tasks = await Task.find({ owner: req.user.id }).sort({
-      createdAt: -1,
-    })
+// Task visibility based on role
+const getTaskAccessFilter = (user) => {
+  if (user.role === 'Admin') {
+    return {}
+  }
 
-    res.status(200).json({ tasks })
-  } catch (error) {
-    res.status(500).json({ message: error.message })
+  if (user.role === 'Manager') {
+    return {
+      $or: [
+        { owner: user.id },
+        { assignedBy: user.id },
+      ],
+    }
+  }
+
+  // Members can see:
+  // 1. Tasks assigned to them.
+  // 2. Their own tasks only if they are unassigned.
+  //
+  // If a Member assigns their task to another employee,
+  // they immediately lose access to that task.
+  return {
+    $or: [
+      { assignedTo: user.id },
+      {
+        owner: user.id,
+        assignedTo: null,
+      },
+      {
+        owner: user.id,
+        assignedTo: { $exists: false },
+      },
+    ],
   }
 }
 
-// Create task with optional attachment
+// Get tasks based on role
+const getTasks = async (req, res) => {
+  try {
+    const tasks = await Task.find(
+      getTaskAccessFilter(req.user)
+    )
+      .populate('owner', 'name email role')
+      .populate('assignedTo', 'name email role')
+      .populate('assignedBy', 'name email role')
+      .sort({ createdAt: -1 })
+
+    return res.status(200).json({
+      success: true,
+      count: tasks.length,
+      tasks,
+    })
+  } catch (error) {
+    console.error('Get tasks error:', error.message)
+    return res.status(500).json({ message: error.message })
+  }
+}
+
+// Create task and optionally assign it
 const createTask = async (req, res) => {
   let uploadedFile = null
 
@@ -67,10 +141,46 @@ const createTask = async (req, res) => {
       priority,
       status,
       dueDate,
+      assignedTo,
     } = req.body
 
     if (!title || !title.trim()) {
-      return res.status(400).json({ message: 'Task title is required' })
+      return res.status(400).json({
+        message: 'Task title is required',
+      })
+    }
+
+    let assignedUser = null
+
+    if (assignedTo) {
+      if (!['Admin', 'Manager'].includes(req.user.role)) {
+        return res.status(403).json({
+          message: 'Members cannot assign tasks to others',
+        })
+      }
+
+      if (!mongoose.isValidObjectId(assignedTo)) {
+        return res.status(400).json({
+          message: 'Invalid assignee ID',
+        })
+      }
+
+      assignedUser = await User.findById(assignedTo)
+
+      if (!assignedUser) {
+        return res.status(404).json({
+          message: 'Assignee not found',
+        })
+      }
+
+      if (
+        req.user.role === 'Manager' &&
+        assignedUser.role !== 'Member'
+      ) {
+        return res.status(403).json({
+          message: 'Managers can assign tasks only to Members',
+        })
+      }
     }
 
     let document = null
@@ -97,12 +207,46 @@ const createTask = async (req, res) => {
       status,
       dueDate: dueDate || null,
       owner: req.user.id,
+      assignedTo: assignedUser?._id || null,
+      assignedBy: assignedUser ? req.user.id : null,
       document,
     })
 
-    res.status(201).json({
+    if (assignedUser) {
+      const notifications = [
+        {
+          recipient: assignedUser._id,
+          sender: req.user.id,
+          task: task._id,
+          title: 'New task assigned',
+          message: `You have been assigned a new task: ${task.title}`,
+          type: 'task',
+        },
+      ]
+
+      if (assignedUser._id.toString() !== req.user.id) {
+        notifications.push({
+          recipient: req.user.id,
+          sender: req.user.id,
+          task: task._id,
+          title: 'Task assignment successful',
+          message: `You assigned "${task.title}" successfully.`,
+          type: 'task',
+        })
+      }
+
+      await createNotifications(notifications)
+    }
+
+    const populatedTask = await Task.findById(task._id)
+      .populate('owner', 'name email role')
+      .populate('assignedTo', 'name email role')
+      .populate('assignedBy', 'name email role')
+
+    return res.status(201).json({
+      success: true,
       message: 'Task created successfully',
-      task,
+      task: populatedTask,
     })
   } catch (error) {
     if (uploadedFile) {
@@ -116,22 +260,38 @@ const createTask = async (req, res) => {
       }
     }
 
-    res.status(500).json({ message: error.message })
+    return res.status(500).json({ message: error.message })
   }
 }
 
-// Update task and optionally replace attachment
+// Update task
 const updateTask = async (req, res) => {
   let uploadedFile = null
 
   try {
     const task = await Task.findOne({
       _id: req.params.id,
-      owner: req.user.id,
+      ...getTaskAccessFilter(req.user),
     })
 
     if (!task) {
-      return res.status(404).json({ message: 'Task not found' })
+      return res.status(404).json({
+        message: 'Task not found or access denied',
+      })
+    }
+
+    const oldStatus = task.status
+    const oldAssigneeId = getId(task.assignedTo)
+
+    // Members can edit tasks they are allowed to access,
+    // but they cannot change the assignment.
+    if (
+      req.user.role === 'Member' &&
+      req.body.assignedTo !== undefined
+    ) {
+      return res.status(403).json({
+        message: 'Members cannot change task assignments',
+      })
     }
 
     const {
@@ -142,6 +302,7 @@ const updateTask = async (req, res) => {
       priority,
       status,
       dueDate,
+      assignedTo,
     } = req.body
 
     task.title = title ?? task.title
@@ -150,13 +311,54 @@ const updateTask = async (req, res) => {
     task.projectName = projectName ?? task.projectName
     task.priority = priority ?? task.priority
     task.status = status ?? task.status
-    task.dueDate = dueDate || null
 
-    let oldDocument = null
+    if (dueDate !== undefined) {
+      task.dueDate = dueDate || null
+    }
+
+    // Only Admin and Manager can change assignments
+    if (assignedTo !== undefined) {
+      if (!['Admin', 'Manager'].includes(req.user.role)) {
+        return res.status(403).json({
+          message: 'You cannot change task assignments',
+        })
+      }
+
+      if (!assignedTo) {
+        task.assignedTo = null
+        task.assignedBy = null
+      } else {
+        if (!mongoose.isValidObjectId(assignedTo)) {
+          return res.status(400).json({
+            message: 'Invalid assignee ID',
+          })
+        }
+
+        const assignedUser = await User.findById(assignedTo)
+
+        if (!assignedUser) {
+          return res.status(404).json({
+            message: 'Assignee not found',
+          })
+        }
+
+        if (
+          req.user.role === 'Manager' &&
+          assignedUser.role !== 'Member'
+        ) {
+          return res.status(403).json({
+            message: 'Managers can assign tasks only to Members',
+          })
+        }
+
+        task.assignedTo = assignedUser._id
+        task.assignedBy = req.user.id
+      }
+    }
+
+    const oldDocument = req.file ? task.document : null
 
     if (req.file) {
-      oldDocument = task.document
-
       uploadedFile = await uploadToCloudinary(req.file)
 
       task.document = {
@@ -177,14 +379,81 @@ const updateTask = async (req, res) => {
           oldDocument.publicId,
           oldDocument.resourceType || 'raw'
         )
-      } catch (deleteError) {
-        console.error('Old Cloudinary file deletion error:', deleteError.message)
+      } catch (error) {
+        console.error('Old Cloudinary deletion error:', error.message)
       }
     }
 
-    res.status(200).json({
+    const newAssigneeId = getId(task.assignedTo)
+    const notifications = []
+
+    // Notify users when the assignment changes
+    if (oldAssigneeId !== newAssigneeId) {
+      if (oldAssigneeId) {
+        notifications.push({
+          recipient: oldAssigneeId,
+          sender: req.user.id,
+          task: task._id,
+          title: 'Task assignment changed',
+          message: `You are no longer assigned to "${task.title}".`,
+          type: 'task',
+        })
+      }
+
+      if (newAssigneeId) {
+        notifications.push({
+          recipient: newAssigneeId,
+          sender: req.user.id,
+          task: task._id,
+          title: 'New task assigned',
+          message: `You have been assigned a task: ${task.title}`,
+          type: 'task',
+        })
+
+        if (newAssigneeId !== req.user.id) {
+          notifications.push({
+            recipient: req.user.id,
+            sender: req.user.id,
+            task: task._id,
+            title: 'Task assignment successful',
+            message: `You assigned "${task.title}" successfully.`,
+            type: 'task',
+          })
+        }
+      }
+    }
+
+    // Notify relevant participants when status changes
+    if (oldStatus !== task.status) {
+      const recipientIds = [
+        getId(task.owner),
+        getId(task.assignedBy),
+        newAssigneeId,
+      ].filter((id) => id && id !== req.user.id)
+
+      for (const recipient of new Set(recipientIds)) {
+        notifications.push({
+          recipient,
+          sender: req.user.id,
+          task: task._id,
+          title: 'Task status updated',
+          message: `"${task.title}" status changed from ${oldStatus} to ${task.status}.`,
+          type: 'task',
+        })
+      }
+    }
+
+    await createNotifications(notifications)
+
+    const updatedTask = await Task.findById(task._id)
+      .populate('owner', 'name email role')
+      .populate('assignedTo', 'name email role')
+      .populate('assignedBy', 'name email role')
+
+    return res.status(200).json({
+      success: true,
       message: 'Task updated successfully',
-      task,
+      task: updatedTask,
     })
   } catch (error) {
     if (uploadedFile) {
@@ -198,20 +467,30 @@ const updateTask = async (req, res) => {
       }
     }
 
-    res.status(500).json({ message: error.message })
+    return res.status(500).json({ message: error.message })
   }
 }
 
-// Delete task and its Cloudinary attachment
+// Delete task
 const deleteTask = async (req, res) => {
   try {
-    const task = await Task.findOneAndDelete({
+    const filter = {
       _id: req.params.id,
-      owner: req.user.id,
-    })
+      ...getTaskAccessFilter(req.user),
+    }
+
+    // Members can delete only their own unassigned tasks
+    if (req.user.role === 'Member') {
+      filter.owner = req.user.id
+      filter.assignedTo = null
+    }
+
+    const task = await Task.findOneAndDelete(filter)
 
     if (!task) {
-      return res.status(404).json({ message: 'Task not found' })
+      return res.status(404).json({
+        message: 'Task not found or access denied',
+      })
     }
 
     if (task.document?.publicId) {
@@ -225,9 +504,12 @@ const deleteTask = async (req, res) => {
       }
     }
 
-    res.status(200).json({ message: 'Task deleted successfully' })
+    return res.status(200).json({
+      success: true,
+      message: 'Task deleted successfully',
+    })
   } catch (error) {
-    res.status(500).json({ message: error.message })
+    return res.status(500).json({ message: error.message })
   }
 }
 
