@@ -32,16 +32,8 @@ function Sidebar({ isOpen, onClose }) {
     { name: 'Overview', path: '/dashboard', icon: LayoutDashboard },
     { name: 'Projects', path: '/dashboard/projects', icon: FolderKanban },
     { name: 'My Tasks', path: '/dashboard/tasks', icon: CheckSquare },
+    { name: 'Team', path: '/dashboard/team', icon: Users },
   ]
-
-  // Admin and Manager navigation
-  if (role === 'Admin' || role === 'Manager') {
-    menuItems.push({
-      name: 'Team',
-      path: '/dashboard/team',
-      icon: Users,
-    })
-  }
 
   // Admin-only navigation
   if (role === 'Admin') {
