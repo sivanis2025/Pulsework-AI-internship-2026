@@ -5,8 +5,22 @@ const User = require('../models/User')
 // Get all registered users
 const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find()
-      .select('name email role createdAt')
+    let filter = {}
+
+    if (req.user.role === 'Manager') {
+      const Team = require('../models/Team')
+      const team = await Team.findOne({ manager: req.user.id })
+      const visibleIds = team ? team.members : []
+      filter = {
+        $or: [
+          { _id: { $in: visibleIds } },
+          { role: 'Member', teamId: null },
+        ],
+      }
+    }
+
+    const users = await User.find(filter)
+      .select('name email role teamId createdAt')
       .sort({ createdAt: -1 })
 
     return res.status(200).json({
@@ -16,7 +30,6 @@ const getAllUsers = async (req, res) => {
     })
   } catch (error) {
     console.error('Get users error:', error.message)
-
     return res.status(500).json({
       success: false,
       message: 'Unable to fetch users',
