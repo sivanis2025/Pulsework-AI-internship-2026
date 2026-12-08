@@ -125,7 +125,7 @@ function Team() {
   )
 
   const availableMembers = users.filter((user) => user.role === 'Member' && !user.teamId)
-  const availableManagers = users.filter((user) => user.role === 'Member' || user.role === 'Manager')
+  const availableManagers = users.filter((user) => user.role === 'Member' && !user.teamId)
 
   return (
     <div className="min-h-screen bg-[#0B090C] text-white">
