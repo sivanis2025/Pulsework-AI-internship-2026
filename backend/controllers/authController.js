@@ -65,6 +65,74 @@ const registerUser = async (req, res) => {
   }
 }
 
+
+// One-time Admin bootstrap. Requires a private server-side secret.
+const setupInitialAdmin = async (req, res) => {
+  try {
+    const { name, email, password, setupSecret } = req.body
+
+    if (!process.env.ADMIN_SETUP_SECRET) {
+      return res.status(503).json({
+        success: false,
+        message: 'Admin setup is not enabled on this server',
+      })
+    }
+
+    if (!setupSecret || setupSecret !== process.env.ADMIN_SETUP_SECRET) {
+      return res.status(403).json({
+        success: false,
+        message: 'Invalid Admin setup secret',
+      })
+    }
+
+    if (!name || !email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name, email and password are required',
+      })
+    }
+
+    if (await User.exists({ role: 'Admin' })) {
+      return res.status(409).json({
+        success: false,
+        message: 'An Admin account already exists. Admin setup is one-time only.',
+      })
+    }
+
+    const normalizedEmail = email.toLowerCase().trim()
+    if (await User.exists({ email: normalizedEmail })) {
+      return res.status(409).json({
+        success: false,
+        message: 'This email is already registered',
+      })
+    }
+
+    const user = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password: await bcrypt.hash(password, 10),
+      role: 'Admin',
+    })
+
+    return res.status(201).json({
+      success: true,
+      message: 'Initial Admin account created. Remove ADMIN_SETUP_SECRET from the server environment now.',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    })
+  } catch (error) {
+    console.error('Initial Admin setup error:', error.message)
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to create initial Admin account',
+    })
+  }
+}
+
 // Login User
 const loginUser = async (req, res) => {
   try {
@@ -571,6 +639,7 @@ const logoutUser = async (req, res) => {
 
 module.exports = {
   registerUser,
+  setupInitialAdmin,
   loginUser,
   getProfile,
   updatePassword,
