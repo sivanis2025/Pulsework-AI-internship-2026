@@ -10,6 +10,7 @@ const taskRoutes = require('./routes/taskRoutes')
 const aiRoutes = require('./routes/aiRoutes')
 const userRoutes = require('./routes/userRoutes')
 const notificationRoutes = require('./routes/notificationRoutes')
+const teamRoutes = require('./routes/teamRoutes')
 
 const corsConfig = require('./middleware/corsConfig')
 const helmetConfig = require('./middleware/helmetConfig')
@@ -27,6 +28,7 @@ app.use('/api/tasks', taskRoutes)
 app.use('/api/ai', aiRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/notifications', notificationRoutes)
+app.use('/api/teams', teamRoutes)
 
 // Home route
 app.get('/', (req, res) => {
