@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { API_URL, SOCKET_URL } from '../services/api'
 import { io } from 'socket.io-client'
 import {
   Bell,
@@ -19,7 +20,7 @@ import {
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
-const API_URL = 'http://localhost:5000/api'
+
 
 function Notifications() {
   const [notifications, setNotifications] = useState([])
@@ -65,7 +66,7 @@ function Notifications() {
     const token = getToken()
     if (!token) return undefined
 
-    const socket = io('http://localhost:5000', {
+    const socket = io(SOCKET_URL, {
       auth: { token },
       transports: ['websocket', 'polling'],
     })
