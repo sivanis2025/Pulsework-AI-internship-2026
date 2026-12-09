@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { API_URL } from '../services/api'
 import {
   X,
   Check,
@@ -14,7 +15,7 @@ import {
   User,
 } from 'lucide-react'
 
-const API_URL = 'http://localhost:5000/api'
+
 
 function CreateTaskDialog({ open, onClose, onCreate, editingTask }) {
   const emptyForm = {
