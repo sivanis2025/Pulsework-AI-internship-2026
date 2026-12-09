@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { API_URL } from '../services/api'
 import {
   Users,
   ShieldCheck,
@@ -13,7 +14,7 @@ import {
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
-const API_URL = 'http://localhost:5000/api'
+
 
 function UserManagement() {
   const [users, setUsers] = useState([])
