@@ -1,6 +1,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import axios from 'axios'
+import { API_URL } from '../services/api'
 import {
   Sparkles,
   Send,
@@ -23,7 +24,7 @@ import {
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
-const API_URL = 'http://localhost:5000/api/ai'
+const AI_API_URL = `${API_URL}/ai`
 
 function AIAssistant() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -144,7 +145,7 @@ function AIAssistant() {
 
     try {
       const response = await axios.post(
-        `${API_URL}/chat`,
+        `${AI_API_URL}/chat`,
         {
           message: userMessage,
           scope: selectedScope,
@@ -240,7 +241,7 @@ function AIAssistant() {
 
     try {
       const response = await axios.post(
-        `${API_URL}/document-chat`,
+        `${AI_API_URL}/document-chat`,
         formData,
         {
           headers: {
