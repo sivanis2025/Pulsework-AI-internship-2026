@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import axios from 'axios'
+import { API_URL } from '../services/api'
 import {
   Eye,
   EyeOff,
@@ -38,7 +39,7 @@ function Login() {
       setLoading(true)
 
       const response = await axios.post(
-        'http://localhost:5000/api/auth/login',
+        `${API_URL}/auth/login`,
         {
           email: data.email.trim().toLowerCase(),
           password: data.password,
