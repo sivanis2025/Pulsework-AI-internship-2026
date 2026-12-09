@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { API_URL as BASE_API_URL } from '../services/api'
 import {
   CheckCircle2,
   Clock3,
@@ -22,7 +23,7 @@ import DashboardHeader from '../components/DashboardHeader'
 import StatCard from '../components/StatCard'
 import CreateTaskDialog from '../components/CreateTaskDialog'
 
-const API_URL = 'http://localhost:5000/api/tasks'
+const API_URL = `${BASE_API_URL}/tasks`
 
 const getId = (value) => {
   if (!value) return ''
