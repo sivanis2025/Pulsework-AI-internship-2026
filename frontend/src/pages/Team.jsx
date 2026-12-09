@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import axios from 'axios'
+import { API_URL } from '../services/api'
 import {
   Users, Search, Mail, ShieldCheck, Crown, RefreshCw, AlertCircle,
   UserPlus, Trash2, Plus, X, UserRound, CheckCircle2,
@@ -7,7 +8,7 @@ import {
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
-const API_URL = 'http://localhost:5000/api'
+
 
 function Team() {
   const [teams, setTeams] = useState([])
