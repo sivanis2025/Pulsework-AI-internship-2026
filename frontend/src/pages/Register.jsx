@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import axios from 'axios'
+import { API_URL } from '../services/api'
 import {
   UserRound,
   Mail,
@@ -51,7 +52,7 @@ function Register() {
       }
 
       const response = await axios.post(
-        'http://localhost:5000/api/auth/register',
+        `${API_URL}/auth/register`,
         userDetails
       )
 
