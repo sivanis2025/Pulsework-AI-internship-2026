@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from 'react'
 import axios from 'axios'
+import { API_URL as BASE_API_URL } from '../services/api'
 import {
   Search,
   ListTodo,
@@ -16,7 +17,7 @@ import {
 import Sidebar from '../components/Sidebar'
 import DashboardHeader from '../components/DashboardHeader'
 
-const API_URL = 'http://localhost:5000/api/tasks'
+const API_URL = `${BASE_API_URL}/tasks`
 
 function MyTasks() {
   const [tasks, setTasks] = useState([])
