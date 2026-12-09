@@ -111,7 +111,7 @@ function App() {
         <Route
           path="/dashboard/team"
           element={
-            <ProtectedRoute allowedRoles={['Admin', 'Manager']}>
+            <ProtectedRoute>
               <Team />
             </ProtectedRoute>
           }

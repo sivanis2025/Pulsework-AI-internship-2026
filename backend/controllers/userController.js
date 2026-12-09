@@ -1,12 +1,27 @@
 
 const mongoose = require('mongoose')
 const User = require('../models/User')
+const Team = require('../models/Team')
 
 // Get all registered users
 const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find()
-      .select('name email role createdAt')
+    let filter = {}
+
+    if (req.user.role === 'Manager') {
+      const Team = require('../models/Team')
+      const team = await Team.findOne({ manager: req.user.id })
+      const visibleIds = team ? team.members : []
+      filter = {
+        $or: [
+          { _id: { $in: visibleIds } },
+          { role: 'Member', teamId: null },
+        ],
+      }
+    }
+
+    const users = await User.find(filter)
+      .select('name email role teamId createdAt')
       .sort({ createdAt: -1 })
 
     return res.status(200).json({
@@ -16,7 +31,6 @@ const getAllUsers = async (req, res) => {
     })
   } catch (error) {
     console.error('Get users error:', error.message)
-
     return res.status(500).json({
       success: false,
       message: 'Unable to fetch users',
@@ -54,6 +68,13 @@ const updateUserRole = async (req, res) => {
       })
     }
 
+    if (role === 'Manager') {
+      return res.status(400).json({
+        success: false,
+        message: 'Appoint Managers through Team Management so they are linked to a team.',
+      })
+    }
+
     const user = await User.findById(id)
 
     if (!user) {
@@ -73,6 +94,15 @@ const updateUserRole = async (req, res) => {
           message: 'At least one Admin must remain.',
         })
       }
+    }
+
+    // Keep team membership consistent when an account changes role.
+    if (user.role === 'Manager') {
+      await Team.updateOne({ manager: user._id }, { $set: { manager: null } })
+    }
+    if (user.teamId) {
+      await Team.updateMany({ _id: user.teamId }, { $pull: { members: user._id } })
+      user.teamId = null
     }
 
     user.role = role

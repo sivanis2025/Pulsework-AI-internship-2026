@@ -28,6 +28,13 @@ const userSchema = new mongoose.Schema(
       default: 'Member',
     },
 
+    // A user can belong to only one team at a time
+    teamId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Team',
+      default: null,
+    },
+
     // Used to invalidate previously issued JWT tokens
     tokenVersion: {
       type: Number,

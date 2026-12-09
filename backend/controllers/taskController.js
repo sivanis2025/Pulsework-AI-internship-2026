@@ -2,21 +2,20 @@
 const Task = require('../models/Task')
 const User = require('../models/User')
 const Notification = require('../models/Notification')
+const Team = require('../models/Team')
 const cloudinary = require('../config/cloudinary')
 const mongoose = require('mongoose')
 const { Readable } = require('stream')
 
 // Safely create notifications without affecting task operations
-const createNotifications = async (notifications) => {
+const createNotifications = async (notifications, io) => {
   try {
     const uniqueNotifications = []
     const seen = new Set()
 
     for (const notification of notifications) {
       if (!notification.recipient) continue
-
-      const key = `${notification.recipient}-${notification.title}-${notification.task}`
-
+      const key = String(notification.recipient) + '-' + notification.title + '-' + String(notification.task)
       if (!seen.has(key)) {
         seen.add(key)
         uniqueNotifications.push(notification)
@@ -24,10 +23,19 @@ const createNotifications = async (notifications) => {
     }
 
     if (uniqueNotifications.length > 0) {
-      await Notification.insertMany(uniqueNotifications)
+      const savedNotifications = await Notification.insertMany(uniqueNotifications)
+      if (io) {
+        const populatedNotifications = await Notification.populate(savedNotifications, [
+          { path: 'sender', select: 'name email' },
+          { path: 'task', select: 'title' },
+        ])
+        for (const notification of populatedNotifications) {
+          io.to(notification.recipient.toString()).emit('notification:new', notification)
+        }
+      }
     }
   } catch (error) {
-    console.error('Notification creation error:', error.message)
+    console.error('Notification creation/realtime error:', error.message)
   }
 }
 
@@ -71,37 +79,20 @@ const deleteFromCloudinary = async (publicId, resourceType = 'raw') => {
 }
 
 // Task visibility based on role
-const getTaskAccessFilter = (user) => {
-  if (user.role === 'Admin') {
-    return {}
-  }
+const getTaskAccessFilter = async (user) => {
+  if (user.role === 'Admin') return {}
 
   if (user.role === 'Manager') {
-    return {
-      $or: [
-        { owner: user.id },
-        { assignedBy: user.id },
-      ],
-    }
+    const team = await Team.findOne({ manager: user.id }).select('_id')
+    return team ? { teamId: team._id } : { _id: null }
   }
 
-  // Members can see:
-  // 1. Tasks assigned to them.
-  // 2. Their own tasks only if they are unassigned.
-  //
-  // If a Member assigns their task to another employee,
-  // they immediately lose access to that task.
+  // Members can see tasks assigned to them and their own unassigned tasks.
   return {
     $or: [
       { assignedTo: user.id },
-      {
-        owner: user.id,
-        assignedTo: null,
-      },
-      {
-        owner: user.id,
-        assignedTo: { $exists: false },
-      },
+      { owner: user.id, assignedTo: null },
+      { owner: user.id, assignedTo: { $exists: false } },
     ],
   }
 }
@@ -110,7 +101,7 @@ const getTaskAccessFilter = (user) => {
 const getTasks = async (req, res) => {
   try {
     const tasks = await Task.find(
-      getTaskAccessFilter(req.user)
+      await getTaskAccessFilter(req.user)
     )
       .populate('owner', 'name email role')
       .populate('assignedTo', 'name email role')
@@ -183,6 +174,24 @@ const createTask = async (req, res) => {
       }
     }
 
+    let taskTeamId = null
+
+    if (req.user.role === 'Manager') {
+      const managerTeam = await Team.findOne({ manager: req.user.id })
+      if (!managerTeam) {
+        return res.status(403).json({ message: 'You are not assigned to a team.' })
+      }
+      if (assignedUser && assignedUser.teamId?.toString() !== managerTeam._id.toString()) {
+        return res.status(403).json({ message: 'Managers can assign tasks only to Members of their own team.' })
+      }
+      taskTeamId = managerTeam._id
+    } else if (req.user.role === 'Member') {
+      const memberAccount = await User.findById(req.user.id).select('teamId')
+      taskTeamId = memberAccount?.teamId || null
+    } else if (assignedUser) {
+      taskTeamId = assignedUser.teamId || null
+    }
+
     let document = null
 
     if (req.file) {
@@ -209,6 +218,7 @@ const createTask = async (req, res) => {
       owner: req.user.id,
       assignedTo: assignedUser?._id || null,
       assignedBy: assignedUser ? req.user.id : null,
+      teamId: taskTeamId,
       document,
     })
 
@@ -235,7 +245,7 @@ const createTask = async (req, res) => {
         })
       }
 
-      await createNotifications(notifications)
+      await createNotifications(notifications, req.app.get('io'))
     }
 
     const populatedTask = await Task.findById(task._id)
@@ -271,7 +281,7 @@ const updateTask = async (req, res) => {
   try {
     const task = await Task.findOne({
       _id: req.params.id,
-      ...getTaskAccessFilter(req.user),
+      ...await getTaskAccessFilter(req.user),
     })
 
     if (!task) {
@@ -280,19 +290,32 @@ const updateTask = async (req, res) => {
       })
     }
 
+    // Members may update progress only. Enforce this at the API layer,
+    // so sending extra fields or a document upload cannot change task details.
+    if (req.user.role === 'Member') {
+      const submittedFields = Object.keys(req.body || {})
+      const hasDisallowedFields = submittedFields.some(
+        (field) => field !== 'status'
+      )
+
+      if (req.file || hasDisallowedFields) {
+        return res.status(403).json({
+          message: 'Members can only update task status/progress',
+        })
+      }
+
+      if (
+        typeof req.body.status !== 'string' ||
+        !req.body.status.trim()
+      ) {
+        return res.status(400).json({
+          message: 'A valid task status is required',
+        })
+      }
+    }
+
     const oldStatus = task.status
     const oldAssigneeId = getId(task.assignedTo)
-
-    // Members can edit tasks they are allowed to access,
-    // but they cannot change the assignment.
-    if (
-      req.user.role === 'Member' &&
-      req.body.assignedTo !== undefined
-    ) {
-      return res.status(403).json({
-        message: 'Members cannot change task assignments',
-      })
-    }
 
     const {
       title,
@@ -342,13 +365,22 @@ const updateTask = async (req, res) => {
           })
         }
 
-        if (
-          req.user.role === 'Manager' &&
-          assignedUser.role !== 'Member'
-        ) {
-          return res.status(403).json({
-            message: 'Managers can assign tasks only to Members',
-          })
+        if (req.user.role === 'Manager') {
+          const managerTeam = await Team.findOne({ manager: req.user.id })
+          if (
+            !managerTeam ||
+            assignedUser.role !== 'Member' ||
+            assignedUser.teamId?.toString() !== managerTeam._id.toString() ||
+            task.teamId?.toString() !== managerTeam._id.toString()
+          ) {
+            return res.status(403).json({
+              message: 'Managers can assign tasks only to Members of their own team.',
+            })
+          }
+        }
+
+        if (req.user.role === 'Admin') {
+          task.teamId = assignedUser.teamId || null
         }
 
         task.assignedTo = assignedUser._id
@@ -443,7 +475,7 @@ const updateTask = async (req, res) => {
       }
     }
 
-    await createNotifications(notifications)
+    await createNotifications(notifications, req.app.get('io'))
 
     const updatedTask = await Task.findById(task._id)
       .populate('owner', 'name email role')
@@ -476,7 +508,7 @@ const deleteTask = async (req, res) => {
   try {
     const filter = {
       _id: req.params.id,
-      ...getTaskAccessFilter(req.user),
+      ...await getTaskAccessFilter(req.user),
     }
 
     // Members can delete only their own unassigned tasks

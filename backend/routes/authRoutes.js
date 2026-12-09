@@ -4,6 +4,7 @@ const router = express.Router()
 
 const {
   registerUser,
+  setupInitialAdmin,
   loginUser,
   getProfile,
   updatePassword,
@@ -21,6 +22,7 @@ const {
 
 // Public routes
 router.post('/register', validatePassword, registerUser)
+router.post('/setup-admin', validatePassword, setupInitialAdmin)
 router.post('/login', loginUser)
 
 // Forgot password / Reset password
