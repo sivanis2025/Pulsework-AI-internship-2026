@@ -1,14 +1,12 @@
 
 const { GoogleGenAI } = require('@google/genai')
 
-// Check whether the API key exists
-if (!process.env.GEMINI_API_KEY) {
-  throw new Error('GEMINI_API_KEY is missing from the .env file')
-}
+// Read the API key from environment variables
+const apiKey = process.env.GEMINI_API_KEY
 
-// Create Gemini client
-const gemini = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-})
+// Create Gemini client only when an API key is available
+const gemini = apiKey
+  ? new GoogleGenAI({ apiKey })
+  : null
 
 module.exports = gemini
