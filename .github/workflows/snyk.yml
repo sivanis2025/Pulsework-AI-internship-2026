@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  security-scan:
-    name: Scan Dependencies
+  frontend-scan:
+    name: Frontend Security Scan
     runs-on: ubuntu-latest
 
     steps:
@@ -25,6 +25,17 @@ jobs:
         run: snyk test --severity-threshold=high
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+  backend-scan:
+    name: Backend Security Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Snyk CLI
+        uses: snyk/actions/setup@master
 
       - name: Scan Backend Dependencies
         working-directory: backend
