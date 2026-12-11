@@ -73,7 +73,7 @@ jobs:
         run: |
           curl --fail --silent --show-error \
             --retry 10 --retry-delay 15 --retry-all-errors \
-            https://pulsework-ai-backend-gona.onrender.com/
+            https://pulseworks-ai-backend-gona.onrender.com/
 
       - name: Verify Frontend Deployment
         run: |
