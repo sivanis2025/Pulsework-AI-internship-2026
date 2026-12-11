@@ -69,12 +69,12 @@ jobs:
       - frontend-build
 
     steps:
-      - name: Verify Backend Deployment
+            - name: Verify Backend Deployment
         run: |
           curl --fail --silent --show-error \
-            --retry 5 --retry-delay 10 \
-            https://pulsework-ai-backend-gona.onrender.com/
-
+            --retry 10 --retry-delay 15 --retry-all-errors \
+            https://pulsework-ai-backend-gona.onrender.com/api/health
+            
       - name: Verify Frontend Deployment
         run: |
           curl --fail --silent --show-error \
